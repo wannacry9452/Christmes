@@ -1,0 +1,157 @@
+:root {
+      --font-serif: 'Cormorant Garamond', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030714;
+      font-family: var(--font-sans);
+      color: #f8f4ee;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      background: radial-gradient(circle at 50% 45%, transparent 55%, rgba(2, 5, 16, 0.55) 100%);
+    }
+
+    .font-serif-display { font-family: var(--font-serif); }
+    .font-mono-ui { font-family: var(--font-mono); }
+
+    canvas#sceneCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    .glow-btn {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(255, 224, 166, 0.24), rgba(255, 184, 77, 0.12));
+      border: 1px solid rgba(255, 224, 166, 0.62);
+      box-shadow: 0 0 26px rgba(255, 184, 77, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background 0.25s ease, border-color 0.25s ease;
+    }
+
+    .glow-btn::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 70%;
+      height: 100%;
+      background: linear-gradient(105deg, transparent, rgba(255, 248, 225, 0.32), transparent);
+      transform: skewX(-20deg);
+      transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .glow-btn:hover::before {
+      left: 140%;
+    }
+
+    .glow-btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      background: linear-gradient(135deg, rgba(255, 224, 166, 0.36), rgba(255, 184, 77, 0.2));
+      border-color: rgba(255, 232, 185, 0.85);
+      box-shadow: 0 0 38px rgba(255, 184, 77, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .glow-btn:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .letter-card {
+      background:
+        radial-gradient(circle at top right, rgba(255, 215, 140, 0.18), transparent 45%),
+        linear-gradient(160deg, rgba(255, 250, 240, 0.97), rgba(244, 231, 208, 0.94));
+      color: #2c1e16;
+      border: 1px solid rgba(212, 175, 122, 0.72);
+      box-shadow:
+        0 24px 68px rgba(0, 0, 0, 0.62),
+        0 0 46px rgba(255, 190, 110, 0.28),
+        inset 0 0 36px rgba(212, 165, 100, 0.16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease;
+    }
+
+    #scene5Letter.ui-hidden .letter-card {
+      transform: translateY(18px) scale(0.96);
+    }
+
+    #scene5Letter.ui-visible .letter-card {
+      transform: translateY(0) scale(1);
+    }
+
+    #progressDots {
+      padding: 6px 10px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.42);
+      border: 1px solid rgba(255, 224, 166, 0.18);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .ui-layer {
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .ui-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+    }
+
+    .ui-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    @keyframes gentlePulse {
+      0%, 100% { opacity: 0.82; transform: translateY(0); }
+      50% { opacity: 1; transform: translateY(-4px); }
+    }
+
+    .pulse-hint {
+      animation: gentlePulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes stardustShimmer {
+      0%, 100% {
+        text-shadow: 0 0 22px rgba(255, 224, 150, 0.55), 0 0 48px rgba(130, 220, 255, 0.3);
+      }
+      50% {
+        text-shadow: 0 0 34px rgba(255, 232, 175, 0.9), 0 0 68px rgba(145, 235, 255, 0.52);
+      }
+    }
+
+    .finale-title {
+      animation: stardustShimmer 3.6s ease-in-out infinite;
+    }
+
+    .letter-scroll::-webkit-scrollbar { width: 4px; }
+    .letter-scroll::-webkit-scrollbar-thumb {
+      background: rgba(160, 120, 75, 0.35);
+      border-radius: 99px;
+    }
