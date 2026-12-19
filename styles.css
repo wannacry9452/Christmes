@@ -119,12 +119,14 @@
     .ui-hidden {
       opacity: 0;
       pointer-events: none;
+      visibility: hidden;
       transform: translateY(14px);
     }
 
     .ui-visible {
       opacity: 1;
       pointer-events: auto;
+      visibility: visible;
       transform: translateY(0);
     }
 

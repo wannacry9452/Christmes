@@ -241,6 +241,46 @@
             setTimeout(() => this.playChime(f, 0.045, 1.5), idx * 75);
           });
         },
+        playFirework() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const length = Math.floor(this.ctx.sampleRate * 0.55);
+            const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+            const samples = buffer.getChannelData(0);
+            for (let i = 0; i < length; i++) {
+              const decay = 1 - i / length;
+              samples[i] = (Math.random() * 2 - 1) * decay * decay;
+            }
+
+            const noise = this.ctx.createBufferSource();
+            const filter = this.ctx.createBiquadFilter();
+            const crackle = this.ctx.createGain();
+            noise.buffer = buffer;
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(2200, now);
+            filter.frequency.exponentialRampToValueAtTime(650, now + 0.5);
+            crackle.gain.setValueAtTime(0.0001, now);
+            crackle.gain.exponentialRampToValueAtTime(0.16, now + 0.012);
+            crackle.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+            noise.connect(filter);
+            filter.connect(crackle);
+            crackle.connect(this.ctx.destination);
+            noise.start(now);
+
+            const boom = this.ctx.createOscillator();
+            const boomGain = this.ctx.createGain();
+            boom.type = 'sine';
+            boom.frequency.setValueAtTime(125, now);
+            boom.frequency.exponentialRampToValueAtTime(48, now + 0.3);
+            boomGain.gain.setValueAtTime(0.12, now);
+            boomGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+            boom.connect(boomGain);
+            boomGain.connect(this.ctx.destination);
+            boom.start(now);
+            boom.stop(now + 0.34);
+          } catch (e) {}
+        },
         playSantaGreeting() {
           if (!this.enabled) return;
           // 1) Sleigh bells sparkle
@@ -325,6 +365,7 @@
       let giftOpened = false;
       let giftPopProgress = 0;
       let santaShoutPlayed = false;
+      let finaleFireworksPlayed = false;
 
       const ui = {
         scene1: document.getElementById('scene1Overlay'),
@@ -369,8 +410,10 @@
           giftOpened = false;
           giftPopProgress = 0;
           santaShoutPlayed = false;
+          finaleFireworksPlayed = false;
           stardust = [];
           burstParticles = [];
+          fireworkParticles = [];
           shootingStars = [];
           resetClouds();
         }
@@ -382,6 +425,7 @@
         }
         if (next === 6) {
           santaShoutPlayed = false;
+          finaleFireworksPlayed = false;
           AudioEngine.playSwoosh();
         }
         updateUIForScene(scene);
@@ -405,6 +449,7 @@
       let clouds = [];
       let stardust = [];
       let burstParticles = [];
+      let fireworkParticles = [];
       let shootingStars = [];
       let nextMeteorTimer = 1.2;
 
@@ -650,6 +695,54 @@
             kind: i % 5 === 0 ? 'snow' : (i % 3 === 0 ? 'pink' : 'gold')
           });
         }
+      }
+
+      function spawnFireworkBurst(x, y) {
+        const colors = ['#ffd166', '#ff6b8a', '#8ee7ff', '#d2a8ff', '#a8f0b0'];
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        const count = 54;
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + Math.random() * 0.08;
+          const speed = 58 + Math.random() * 122;
+          fireworkParticles.push({
+            x, y, previousX: x, previousY: y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color,
+            life: 1,
+            decay: 0.42 + Math.random() * 0.32
+          });
+        }
+      }
+
+      function updateAndDrawFireworks(dt) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = fireworkParticles.length - 1; i >= 0; i--) {
+          const particle = fireworkParticles[i];
+          particle.previousX = particle.x;
+          particle.previousY = particle.y;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.vy += 52 * dt;
+          particle.vx *= 1 - dt * 0.35;
+          particle.life -= particle.decay * dt;
+          if (particle.life <= 0) {
+            fireworkParticles.splice(i, 1);
+            continue;
+          }
+
+          ctx.globalAlpha = particle.life;
+          ctx.strokeStyle = particle.color;
+          ctx.shadowColor = particle.color;
+          ctx.shadowBlur = 10;
+          ctx.lineWidth = 2 * particle.life;
+          ctx.beginPath();
+          ctx.moveTo(particle.previousX, particle.previousY);
+          ctx.lineTo(particle.x, particle.y);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       function spawnLandingPuff(x, y) {
@@ -1698,6 +1791,16 @@
             AudioEngine.playSantaGreeting();
           }
 
+          if (!finaleFireworksPlayed && sceneTime >= 6.1) {
+            finaleFireworksPlayed = true;
+            const burstX = Math.max(70, Math.min(W - 70, sx + 70 * sScale));
+            const burstY = Math.max(H * 0.14, sy - 34);
+            spawnFireworkBurst(burstX, burstY);
+            spawnFireworkBurst(Math.min(W - 70, burstX + W * 0.15), Math.max(H * 0.12, burstY - H * 0.11));
+            spawnFireworkBurst(Math.min(W - 70, burstX + W * 0.29), burstY + H * 0.06);
+            AudioEngine.playFirework();
+          }
+
           // Cozy frost-rimmed window frame
           ctx.save();
           ctx.strokeStyle = 'rgba(26, 16, 11, 0.86)';
@@ -1706,12 +1809,12 @@
           ctx.restore();
 
           updateAndDrawParticles(dt);
+          updateAndDrawFireworks(dt);
           if (sceneTime > 0.7 && ui.scene6.classList.contains('ui-hidden')) {
             updateUIForScene(6);
           }
         }
 
-        updateAndDrawPointerSparkles(dt);
         requestAnimationFrame(render);
       }
 
@@ -1794,15 +1897,14 @@
 
       window.addEventListener('load', () => {
         lastTimestamp = performance.now();
-        updateAndDrawPointerSparkles(dt);
         requestAnimationFrame(render);
-      }
+      });
 
       // =========================================================================
       // 7b. INTERACTIVE GOLDEN STARDUST POINTER TRAIL
       // =========================================================================
-      const pointerSparkles = [];
-      let lastSparkleTime = 0;
+      const duplicatePointerSparkles = [];
+      let trailingLastSparkleTime = 0;
 
       function spawnPointerSparkle(x, y) {
         const now = performance.now();
@@ -1847,19 +1949,18 @@
         if (e.touches.length > 0) {
           spawnPointerSparkle(e.touches[0].clientX, e.touches[0].clientY);
         }
-      }, { passive: true }););
+      }, { passive: true });
       // Fallback if the document is already fully loaded
       if (document.readyState === 'complete') {
         lastTimestamp = performance.now();
-        updateAndDrawPointerSparkles(dt);
         requestAnimationFrame(render);
       }
 
       // =========================================================================
       // 7b. INTERACTIVE GOLDEN STARDUST POINTER TRAIL
       // =========================================================================
-      const pointerSparkles = [];
-      let lastSparkleTime = 0;
+      const trailingPointerSparkles = [];
+      let trailingLastSparkleTime2 = 0;
 
       function spawnPointerSparkle(x, y) {
         const now = performance.now();
