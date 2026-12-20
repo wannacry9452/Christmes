@@ -698,9 +698,9 @@
       }
 
       function spawnFireworkBurst(x, y) {
-        const colors = ['#ffd166', '#ff6b8a', '#8ee7ff', '#d2a8ff', '#a8f0b0'];
+        const colors = ['#ffe082', '#ffd166', '#f8fafc', '#e2e8f0', '#fff3c4'];
         const color = colors[Math.floor(Math.random() * colors.length)];
-        const count = 54;
+        const count = 60;
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2 + Math.random() * 0.08;
           const speed = 58 + Math.random() * 122;
@@ -1433,6 +1433,177 @@
           ctx.fill();
         });
 
+        // Rising warm fireplace embers
+        for (let i = 0; i < 9; i++) {
+          const phase = (globalTime * (0.42 + (i % 3) * 0.14) + i * 0.37) % 1;
+          const ex = fpX + Math.sin(globalTime * 2.4 + i * 1.9) * (hearthW * 0.24);
+          const ey = (fpY + fpH - 22) - phase * (hearthH * 0.85);
+          const eAlpha = Math.sin(phase * Math.PI) * 0.85;
+          ctx.fillStyle = i % 2 === 0 ? `rgba(255, 168, 60, ${eAlpha})` : `rgba(255, 224, 130, ${eAlpha})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.4 + (1 - phase) * 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Two Nutcracker soldiers guarding both sides of the fireplace
+        drawNutcracker(fpX - fpW * 0.56, floorY + 12, 0.9, 0);
+        drawNutcracker(fpX + fpW * 0.56, floorY + 12, 0.9, Math.PI);
+
+        // Little toy train gliding along the front floor under the tree
+        drawToyTrain(floorY + 26, treeX);
+
+        ctx.restore();
+      }
+
+      function drawNutcracker(x, y, scale = 1, phaseOffset = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const march = Math.sin(globalTime * 3.2 + phaseOffset);
+        const headBob = Math.sin(globalTime * 3.2 + phaseOffset) * 1.6;
+        const armSwing = march * 0.16;
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 14, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Boots & legs
+        ctx.fillStyle = '#1b1b22';
+        ctx.fillRect(-7, -14, 5, 14);
+        ctx.fillRect(2, -14, 5, 14);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(-7, -22, 5, 8);
+        ctx.fillRect(2, -22, 5, 8);
+
+        // Red coat
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.roundRect(-10, -44, 20, 23, 3);
+        ctx.fill();
+        // Gold belt & buttons
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-10, -29, 20, 3);
+        ctx.fillRect(-1.5, -41, 3, 10);
+
+        // Swinging arms
+        [-1, 1].forEach((dir) => {
+          ctx.save();
+          ctx.translate(dir * 11, -41);
+          ctx.rotate(dir * armSwing);
+          ctx.fillStyle = '#b91c1c';
+          ctx.fillRect(-2.5, 0, 5, 15);
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath(); ctx.arc(0, 16, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        });
+
+        // Head & Shako hat
+        ctx.save();
+        ctx.translate(0, headBob);
+        ctx.fillStyle = '#fcd5b5';
+        ctx.beginPath();
+        ctx.roundRect(-7, -56, 14, 12, 3);
+        ctx.fill();
+        // White beard
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(-6, -47);
+        ctx.lineTo(6, -47);
+        ctx.lineTo(0, -39);
+        ctx.closePath();
+        ctx.fill();
+        // Eyes
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(-2.6, -51.5, 1.1, 0, Math.PI * 2);
+        ctx.arc(2.6, -51.5, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        // Tall black shako hat with gold band
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(-8, -70, 16, 15);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-8, -58, 16, 2.5);
+        ctx.beginPath(); ctx.arc(0, -71, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawToyTrain(trackY, centerX) {
+        const span = Math.min(W * 0.24, 175);
+        const raw = (globalTime * 0.22) % 2;
+        const dir = raw < 1 ? 1 : -1;
+        const progress = raw < 1 ? raw : 2 - raw;
+        const eased = easeInOutCubic(progress);
+        const tx = centerX - span * 0.5 + span * eased;
+
+        ctx.save();
+        ctx.translate(tx, trackY);
+
+        // Subtle wooden track rail
+        ctx.strokeStyle = 'rgba(212, 165, 116, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(centerX - tx - span * 0.58, 6);
+        ctx.lineTo(centerX - tx + span * 0.58, 6);
+        ctx.stroke();
+
+        ctx.scale(dir, 1);
+
+        // Puffing chimney smoke / tiny stars
+        for (let i = 0; i < 4; i++) {
+          const sp = (globalTime * 1.6 + i * 0.25) % 1;
+          const sx = 12 - sp * 22;
+          const sy = -22 - sp * 20;
+          ctx.fillStyle = `rgba(255, 248, 232, ${(1 - sp) * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2 + sp * 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Trailing gift carriage
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.roundRect(-36, -13, 22, 13, 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-36, -7, 22, 2);
+        // Coupling
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(-10, -4); ctx.stroke();
+
+        // Locomotive body
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.roundRect(-10, -16, 26, 16, 3);
+        ctx.fill();
+        // Cab
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(-10, -23, 11, 10);
+        // Chimney
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(10, -22, 4.5, 7);
+        // Warm headlight beam
+        ctx.fillStyle = 'rgba(255, 228, 132, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(16, -9);
+        ctx.lineTo(36, -15);
+        ctx.lineTo(36, -2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Wheels
+        [-30, -20, -4, 10].forEach((wx) => {
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath(); ctx.arc(wx, 2, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath(); ctx.arc(wx, 2, 1.5, 0, Math.PI * 2); ctx.fill();
+        });
+
         ctx.restore();
       }
 
@@ -1523,6 +1694,25 @@
         ctx.fillStyle = furLight;
         ctx.beginPath(); ctx.ellipse(0, 2, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
 
+        // Rosy cheeks
+        ctx.fillStyle = 'rgba(255, 130, 150, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(-13.5, 1, 4.8, 3.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(13.5, 1, 4.8, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Glossy black eyes with tiny white highlights
+        [-8.5, 8.5].forEach((ex) => {
+          ctx.fillStyle = '#140c08';
+          ctx.beginPath();
+          ctx.arc(ex, -10, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 1.1, -11.2, 1.15, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
         ctx.fillStyle = '#24160e';
         ctx.beginPath(); ctx.ellipse(0, -1, 4.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#3b2417'; ctx.lineWidth = 1.6;
@@ -1545,9 +1735,10 @@
       }
 
       // Luminous 5-Flower Mathematical Point-and-Lines Bouquet (Symmetrical Rose Curves + Phyllotaxis)
+      let bouquetImpulse = 0;
       function drawFiveFlowerBouquet(x, y, progress) {
         if (progress <= 0.02) return;
-        const sway = Math.sin(globalTime * 1.35) * 0.045 + pointer.x * 0.055;
+        const sway = Math.sin(globalTime * 1.35) * 0.045 + pointer.x * 0.075 + Math.sin(globalTime * 5.5) * bouquetImpulse;
 
         ctx.save();
         ctx.translate(x, y - 58);
@@ -1801,12 +1992,15 @@
             AudioEngine.playFirework();
           }
 
-          // Cozy frost-rimmed window frame
+          // Cozy frost-rimmed window frame + frost crystal corners + warm sill candle
+          const frameThick = Math.min(W, H) * 0.045;
+          drawWindowFrostCorners(frameThick);
           ctx.save();
-          ctx.strokeStyle = 'rgba(26, 16, 11, 0.86)';
-          ctx.lineWidth = Math.min(W, H) * 0.045;
+          ctx.strokeStyle = 'rgba(26, 16, 11, 0.88)';
+          ctx.lineWidth = frameThick;
           ctx.strokeRect(0, 0, W, H);
           ctx.restore();
+          drawWindowSillCandle(frameThick);
 
           updateAndDrawParticles(dt);
           updateAndDrawFireworks(dt);
@@ -1815,7 +2009,128 @@
           }
         }
 
+        bouquetImpulse = Math.max(0, bouquetImpulse - dt * 0.14);
+        updateAndDrawPointerSparkles(dt);
         requestAnimationFrame(render);
+      }
+
+      function drawWindowFrostCorners(frameThick) {
+        const inset = frameThick * 0.45;
+        const corners = [
+          { x: inset, y: inset, sx: 1, sy: 1 },
+          { x: W - inset, y: inset, sx: -1, sy: 1 },
+          { x: inset, y: H - inset, sx: 1, sy: -1 },
+          { x: W - inset, y: H - inset, sx: -1, sy: -1 }
+        ];
+        const size = Math.min(W, H) * 0.13;
+
+        ctx.save();
+        corners.forEach((c) => {
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.scale(c.sx, c.sy);
+
+          const frostGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 1.15);
+          frostGrad.addColorStop(0, 'rgba(215, 240, 255, 0.32)');
+          frostGrad.addColorStop(0.55, 'rgba(185, 225, 255, 0.10)');
+          frostGrad.addColorStop(1, 'rgba(185, 225, 255, 0)');
+          ctx.fillStyle = frostGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, size * 1.15, 0, Math.PI * 0.5);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(230, 246, 255, 0.42)';
+          ctx.lineWidth = 1.1;
+          for (let i = 0; i < 5; i++) {
+            const ang = (i / 4) * (Math.PI * 0.42) + 0.06;
+            const len = size * (0.55 + (i % 2) * 0.25);
+            const ex = Math.cos(ang) * len;
+            const ey = Math.sin(ang) * len;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+
+            // Delicate ice crystal branches
+            const bx = ex * 0.6;
+            const by = ey * 0.6;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + Math.cos(ang + 0.5) * 10, by + Math.sin(ang + 0.5) * 10);
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + Math.cos(ang - 0.5) * 10, by + Math.sin(ang - 0.5) * 10);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+
+      function drawWindowSillCandle(frameThick) {
+        const sillY = H - frameThick * 0.48;
+        const cx = W * 0.14;
+        const flicker = 0.9 + Math.sin(globalTime * 11.5) * 0.1 + Math.cos(globalTime * 17) * 0.05;
+
+        ctx.save();
+        // Warm golden halo reflecting off the cold glass
+        const glow = ctx.createRadialGradient(cx, sillY - 36, 4, cx, sillY - 36, 95 * flicker);
+        glow.addColorStop(0, 'rgba(255, 215, 130, 0.55)');
+        glow.addColorStop(0.45, 'rgba(255, 165, 70, 0.18)');
+        glow.addColorStop(1, 'rgba(255, 150, 50, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, sillY - 36, 95 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Brass candle holder
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.ellipse(cx, sillY, 15, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cream wax body
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.roundRect(cx - 6.5, sillY - 28, 13, 28, 2);
+        ctx.fill();
+
+        // Wick
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, sillY - 28);
+        ctx.lineTo(cx, sillY - 33);
+        ctx.stroke();
+
+        // Flickering flame
+        const sway = Math.sin(globalTime * 9.5) * 1.6;
+        ctx.fillStyle = '#ff9800';
+        ctx.beginPath();
+        ctx.moveTo(cx, sillY - 32);
+        ctx.quadraticCurveTo(cx - 5 + sway * 0.5, sillY - 39, cx + sway, sillY - 46 * (0.95 + flicker * 0.05));
+        ctx.quadraticCurveTo(cx + 5 + sway * 0.5, sillY - 39, cx, sillY - 32);
+        ctx.fill();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.ellipse(cx + sway * 0.3, sillY - 36.5, 2.1, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Soft fairy light dots along bottom sill
+        for (let i = 0; i < 7; i++) {
+          const lx = W * (0.24 + i * 0.09);
+          const ly = sillY + 3 + Math.sin(i * 1.7) * 2;
+          const la = 0.45 + 0.45 * Math.sin(globalTime * 3.1 + i * 1.3);
+          ctx.fillStyle = `rgba(255, 224, 150, ${la})`;
+          ctx.shadowColor = '#ffcb6b';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       // =========================================================================
@@ -1824,19 +2139,25 @@
       const pointerSparkles = [];
       let lastSparkleTime = 0;
 
-      function spawnPointerSparkle(x, y) {
+      function spawnPointerSparkle(x, y, isBurst = false) {
         const now = performance.now();
-        if (now - lastSparkleTime < 24 || pointerSparkles.length > 60) return;
+        if (!isBurst && (now - lastSparkleTime < 22 || pointerSparkles.length > 75)) return;
         lastSparkleTime = now;
-        pointerSparkles.push({
-          x: x + (Math.random() - 0.5) * 8,
-          y: y + (Math.random() - 0.5) * 8,
-          vx: (Math.random() - 0.5) * 24,
-          vy: -12 - Math.random() * 26,
-          size: 1.5 + Math.random() * 2.4,
-          life: 1,
-          decay: 1.2 + Math.random() * 0.8
-        });
+        const count = isBurst ? 10 : 1;
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = isBurst ? (28 + Math.random() * 55) : 16;
+          pointerSparkles.push({
+            x: x + (Math.random() - 0.5) * 8,
+            y: y + (Math.random() - 0.5) * 8,
+            vx: isBurst ? Math.cos(angle) * speed : (Math.random() - 0.5) * 24,
+            vy: isBurst ? Math.sin(angle) * speed - 12 : -14 - Math.random() * 24,
+            size: isBurst ? (1.8 + Math.random() * 2.5) : (1.5 + Math.random() * 2.2),
+            color: (i % 3 === 0) ? '#e0f2fe' : '#ffe6a3',
+            life: 1,
+            decay: isBurst ? (1.0 + Math.random() * 0.6) : (1.2 + Math.random() * 0.8)
+          });
+        }
       }
 
       function updateAndDrawPointerSparkles(dt) {
@@ -1851,8 +2172,8 @@
             pointerSparkles.splice(i, 1);
             continue;
           }
-          ctx.globalAlpha = Math.max(0, s.life * 0.85);
-          ctx.fillStyle = '#ffe6a3';
+          ctx.globalAlpha = Math.max(0, s.life * 0.88);
+          ctx.fillStyle = s.color;
           ctx.shadowColor = '#ffb84d';
           ctx.shadowBlur = 8;
           ctx.beginPath();
@@ -1862,10 +2183,21 @@
         ctx.restore();
       }
 
-      window.addEventListener('pointermove', (e) => spawnPointerSparkle(e.clientX, e.clientY));
+      window.addEventListener('pointermove', (e) => {
+        spawnPointerSparkle(e.clientX, e.clientY, false);
+        if (scene === 5 && giftOpened) {
+          bouquetImpulse = Math.min(0.11, bouquetImpulse + 0.008);
+        }
+      });
+      window.addEventListener('pointerdown', (e) => {
+        spawnPointerSparkle(e.clientX, e.clientY, true);
+        if (scene === 5 && giftOpened) {
+          bouquetImpulse = 0.11;
+        }
+      });
       window.addEventListener('touchmove', (e) => {
         if (e.touches.length > 0) {
-          spawnPointerSparkle(e.touches[0].clientX, e.touches[0].clientY);
+          spawnPointerSparkle(e.touches[0].clientX, e.touches[0].clientY, false);
         }
       }, { passive: true });
 
@@ -1899,111 +2231,8 @@
         lastTimestamp = performance.now();
         requestAnimationFrame(render);
       });
-
-      // =========================================================================
-      // 7b. INTERACTIVE GOLDEN STARDUST POINTER TRAIL
-      // =========================================================================
-      const duplicatePointerSparkles = [];
-      let trailingLastSparkleTime = 0;
-
-      function spawnPointerSparkle(x, y) {
-        const now = performance.now();
-        if (now - lastSparkleTime < 24 || pointerSparkles.length > 60) return;
-        lastSparkleTime = now;
-        pointerSparkles.push({
-          x: x + (Math.random() - 0.5) * 8,
-          y: y + (Math.random() - 0.5) * 8,
-          vx: (Math.random() - 0.5) * 24,
-          vy: -12 - Math.random() * 26,
-          size: 1.5 + Math.random() * 2.4,
-          life: 1,
-          decay: 1.2 + Math.random() * 0.8
-        });
-      }
-
-      function updateAndDrawPointerSparkles(dt) {
-        if (pointerSparkles.length === 0) return;
-        ctx.save();
-        for (let i = pointerSparkles.length - 1; i >= 0; i--) {
-          const s = pointerSparkles[i];
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          s.life -= s.decay * dt;
-          if (s.life <= 0) {
-            pointerSparkles.splice(i, 1);
-            continue;
-          }
-          ctx.globalAlpha = Math.max(0, s.life * 0.85);
-          ctx.fillStyle = '#ffe6a3';
-          ctx.shadowColor = '#ffb84d';
-          ctx.shadowBlur = 8;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      window.addEventListener('pointermove', (e) => spawnPointerSparkle(e.clientX, e.clientY));
-      window.addEventListener('touchmove', (e) => {
-        if (e.touches.length > 0) {
-          spawnPointerSparkle(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: true });
-      // Fallback if the document is already fully loaded
       if (document.readyState === 'complete') {
         lastTimestamp = performance.now();
         requestAnimationFrame(render);
       }
-
-      // =========================================================================
-      // 7b. INTERACTIVE GOLDEN STARDUST POINTER TRAIL
-      // =========================================================================
-      const trailingPointerSparkles = [];
-      let trailingLastSparkleTime2 = 0;
-
-      function spawnPointerSparkle(x, y) {
-        const now = performance.now();
-        if (now - lastSparkleTime < 24 || pointerSparkles.length > 60) return;
-        lastSparkleTime = now;
-        pointerSparkles.push({
-          x: x + (Math.random() - 0.5) * 8,
-          y: y + (Math.random() - 0.5) * 8,
-          vx: (Math.random() - 0.5) * 24,
-          vy: -12 - Math.random() * 26,
-          size: 1.5 + Math.random() * 2.4,
-          life: 1,
-          decay: 1.2 + Math.random() * 0.8
-        });
-      }
-
-      function updateAndDrawPointerSparkles(dt) {
-        if (pointerSparkles.length === 0) return;
-        ctx.save();
-        for (let i = pointerSparkles.length - 1; i >= 0; i--) {
-          const s = pointerSparkles[i];
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          s.life -= s.decay * dt;
-          if (s.life <= 0) {
-            pointerSparkles.splice(i, 1);
-            continue;
-          }
-          ctx.globalAlpha = Math.max(0, s.life * 0.85);
-          ctx.fillStyle = '#ffe6a3';
-          ctx.shadowColor = '#ffb84d';
-          ctx.shadowBlur = 8;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      window.addEventListener('pointermove', (e) => spawnPointerSparkle(e.clientX, e.clientY));
-      window.addEventListener('touchmove', (e) => {
-        if (e.touches.length > 0) {
-          spawnPointerSparkle(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: true });
     }());
