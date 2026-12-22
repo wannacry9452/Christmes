@@ -22,6 +22,7 @@
         finaleSubtitle: 'Ирэх онд ч гэсэн инээмсэглэх шалтгаан нь олон байг.',
         santaShoutText: 'Ho Ho Ho! Merry Christmas!',
         santaAudioSrc: 'ho-ho-ho-merry-christmas.mp3',
+        portraitSrc: 'portrait.jpg',
         santaAudioBtnText: 'Ho Ho Ho 🔊',
         replayBtnText: '↻ Дахин үзэх'
       };
@@ -891,6 +892,173 @@
           crimsonRose: crimsonRosePts,
           dustyRose: dustyRosePts
         };
+      }
+
+      // =========================================================================
+      // 4b. DREAMY POINT-CLOUD PORTRAIT (Offscreen Sobel + Elliptical Vignette)
+      // =========================================================================
+      let portraitParticles = [];
+      let portraitReady = false;
+
+      function initPointCloudPortrait() {
+        if (!CONFIG.portraitSrc) return;
+        const img = new Image();
+        img.onerror = () => {
+          portraitReady = false;
+          portraitParticles = [];
+        };
+        img.onload = () => {
+          try {
+            const size = 200;
+            const off = document.createElement('canvas');
+            off.width = size;
+            off.height = size;
+            const octx = off.getContext('2d', { willReadFrequently: true });
+            if (!octx) return;
+
+            // Center-crop square from source image
+            const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+            if (!side) return;
+            const sx = ((img.naturalWidth || img.width) - side) * 0.5;
+            const sy = ((img.naturalHeight || img.height) - side) * 0.42;
+            octx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+            const data = octx.getImageData(0, 0, size, size).data;
+            const lumGrid = new Float32Array(size * size);
+            for (let i = 0; i < size * size; i++) {
+              const idx = i * 4;
+              lumGrid[i] = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+            }
+
+            // Deterministic PRNG for stable scatter & palette variation
+            let seed = 94521222;
+            const rand = () => {
+              seed = (seed * 1664525 + 1013904223) >>> 0;
+              return seed / 4294967296;
+            };
+
+            const pts = [];
+            const step = 2;
+            const palette = ['#fff8eb', '#ffdca8', '#ffc2d4'];
+
+            for (let y = 2; y < size - 2; y += step) {
+              for (let x = 2; x < size - 2; x += step) {
+                const nx = x / size;
+                const ny = y / size;
+
+                // Soft elliptical center mask around face, glasses, hair & fluffy coat
+                const dx = (nx - 0.50) / 0.37;
+                const dy = (ny - 0.53) / 0.44;
+                const dist = Math.hypot(dx, dy);
+                if (dist >= 1.0) continue;
+                const mask = dist < 0.62 ? 1 : Math.pow(1 - (dist - 0.62) / 0.38, 1.5);
+
+                // 3x3 Sobel edge magnitude
+                const tl = lumGrid[(y - 1) * size + (x - 1)];
+                const tc = lumGrid[(y - 1) * size + x];
+                const tr = lumGrid[(y - 1) * size + (x + 1)];
+                const ml = lumGrid[y * size + (x - 1)];
+                const mr = lumGrid[y * size + (x + 1)];
+                const bl = lumGrid[(y + 1) * size + (x - 1)];
+                const bc = lumGrid[(y + 1) * size + x];
+                const br = lumGrid[(y + 1) * size + (x + 1)];
+
+                const gx = -tl - 2 * ml - bl + tr + 2 * mr + br;
+                const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+                const edge = Math.min(1, Math.hypot(gx, gy) * 1.15);
+                const lum = lumGrid[y * size + x];
+
+                // Weight key features (glasses, winking eye, brows, lips, hair, coat)
+                const score = edge * 1.45 + lum * 0.52;
+                if (score * mask < 0.24 && rand() > 0.14) continue;
+                if (score * mask < 0.14) continue;
+
+                // Normalized target coords in [-0.5, 0.5]
+                const tx = nx - 0.5;
+                const ty = ny - 0.5;
+
+                // Scattered stardust start offset
+                const ang = rand() * Math.PI * 2;
+                const rad = 0.45 + rand() * 0.95;
+                const sxOff = tx + Math.cos(ang) * rad;
+                const syOff = ty + Math.sin(ang) * rad - 0.15;
+
+                const isFeature = edge > 0.34;
+                const colIdx = isFeature ? (rand() < 0.55 ? 0 : 1) : (rand() < 0.52 ? 0 : (rand() < 0.72 ? 1 : 2));
+                pts.push({
+                  tx, ty,
+                  sx: sxOff, sy: syOff,
+                  s: isFeature ? (1.35 + rand() * 0.85) : (0.95 + rand() * 0.75),
+                  c: palette[colIdx],
+                  a: Math.min(0.92, (0.36 + score * 0.56) * mask),
+                  glow: isFeature && rand() < 0.35,
+                  tw: rand() * 6.28,
+                  drift: rand() * 6.28
+                });
+              }
+            }
+
+            portraitParticles = pts;
+            portraitReady = pts.length > 0;
+          } catch (_) {
+            portraitReady = false;
+            portraitParticles = [];
+          }
+        };
+        img.src = CONFIG.portraitSrc;
+      }
+
+      function drawPointCloudPortrait(progress) {
+        if (!portraitReady || portraitParticles.length === 0 || progress <= 0.01) return;
+
+        const formE = easeOutCubic(Math.min(1, progress / 0.92));
+        const fadeIn = Math.min(1, progress * 1.45);
+        const isDesktop = W >= 768;
+
+        // Placement: upper-left beside bouquet on desktop; centered above/behind on mobile
+        const cx = isDesktop ? W * 0.23 : W * 0.5;
+        const cy = isDesktop ? H * 0.39 : H * 0.25;
+        const boxSize = isDesktop
+          ? Math.min(W * 0.30, H * 0.48, 280)
+          : Math.min(W * 0.54, H * 0.28, 195);
+
+        const parX = pointer.x * 10 * formE;
+        const parY = pointer.y * 8 * formE;
+
+        ctx.save();
+        ctx.translate(cx + parX, cy + parY);
+
+        // Soft poetic constellation halo behind the portrait
+        const halo = ctx.createRadialGradient(0, 0, boxSize * 0.08, 0, 0, boxSize * 0.65);
+        halo.addColorStop(0, `rgba(255, 224, 182, ${0.14 * fadeIn})`);
+        halo.addColorStop(0.55, `rgba(255, 194, 212, ${0.06 * fadeIn})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, boxSize * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        const settle = Math.max(0, (formE - 0.65) / 0.35);
+        const len = portraitParticles.length;
+        for (let i = 0; i < len; i++) {
+          const p = portraitParticles[i];
+          const px = (p.sx + (p.tx - p.sx) * formE) * boxSize + Math.sin(globalTime * 1.4 + p.drift) * 1.5 * settle;
+          const py = (p.sy + (p.ty - p.sy) * formE) * boxSize + Math.cos(globalTime * 1.2 + p.drift) * 1.5 * settle;
+          const tw = 0.78 + 0.22 * Math.sin(globalTime * 2.8 + p.tw);
+
+          ctx.globalAlpha = p.a * tw * fadeIn * 0.86;
+          ctx.fillStyle = p.c;
+          if (p.glow) {
+            ctx.shadowColor = p.c;
+            ctx.shadowBlur = 5;
+            ctx.fillRect(px - p.s * 0.5, py - p.s * 0.5, p.s, p.s);
+            ctx.shadowBlur = 0;
+          } else {
+            ctx.fillRect(px - p.s * 0.5, py - p.s * 0.5, p.s, p.s);
+          }
+        }
+
+        ctx.restore();
       }
 
       // =========================================================================
@@ -2323,6 +2491,7 @@
               const by = startY + (targetY - startY) * moveE - Math.sin(moveE * Math.PI) * 32;
               const curScale = 0.48 + (heroScale - 0.48) * moveE;
 
+              drawPointCloudPortrait(bouquetProgress);
               drawFiveFlowerBouquet(bx, by, bouquetProgress, curScale);
               updateAndDrawBouquetPollen(dt, bx, by, curScale, bouquetProgress);
 
@@ -2597,6 +2766,7 @@
       });
 
       resizeCanvas();
+      initPointCloudPortrait();
       updateUIForScene(1);
 
       window.addEventListener('load', () => {

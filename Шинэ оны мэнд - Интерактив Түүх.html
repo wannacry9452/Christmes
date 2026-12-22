@@ -1,38 +1,40 @@
 <!DOCTYPE html>
 <html lang="mn">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Шинэ оны мэнд ✨</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
 
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-    <canvas id="sceneCanvas"></canvas>
 
-    <button
-    id="audioToggle"
-    type="button"
-    aria-label="Хөгжим асаах эсвэл унтраах"
-    class="fixed top-4 right-4 z-50 flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/55 border border-amber-200/35 text-amber-100 hover:bg-slate-800/75 hover:border-amber-200/65 backdrop-blur-md transition-all cursor-pointer shadow-lg"
-  >
-    <svg id="iconSoundOn" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<body>
+  <canvas id="sceneCanvas"></canvas>
+
+  <button id="audioToggle" type="button" aria-label="Хөгжим асаах эсвэл унтраах"
+    class="fixed top-4 right-4 z-50 flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/55 border border-amber-200/35 text-amber-100 hover:bg-slate-800/75 hover:border-amber-200/65 backdrop-blur-md transition-all cursor-pointer shadow-lg">
+    <svg id="iconSoundOn" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
       <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
       <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
     </svg>
-    <svg id="iconSoundOff" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <svg id="iconSoundOff" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+      stroke-linecap="round" stroke-linejoin="round">
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
       <line x1="23" y1="9" x2="17" y2="15"></line>
       <line x1="17" y1="9" x2="23" y2="15"></line>
     </svg>
   </button>
 
-    <div id="progressDots" class="fixed top-6 left-5 z-50 flex items-center gap-2 pointer-events-none">
+  <div id="progressDots" class="fixed top-6 left-5 z-50 flex items-center gap-2 pointer-events-none">
     <span class="dot w-2 h-2 rounded-full bg-amber-200 transition-all duration-500"></span>
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
@@ -41,37 +43,28 @@
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
   </div>
 
-    <div
-    id="scene1Overlay"
-    class="ui-layer ui-visible fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center"
-  >
+  <div id="scene1Overlay"
+    class="ui-layer ui-visible fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
     <div class="max-w-md mt-24 sm:mt-32">
-      <p id="startTitle" class="font-serif-display text-3xl sm:text-4xl md:text-5xl font-semibold tracking-wide text-amber-50 drop-shadow-[0_4px_22px_rgba(0,0,0,0.72)] leading-snug"></p>
+      <p id="startTitle"
+        class="font-serif-display text-3xl sm:text-4xl md:text-5xl font-semibold tracking-wide text-amber-50 drop-shadow-[0_4px_22px_rgba(0,0,0,0.72)] leading-snug">
+      </p>
       <p id="startSubtitle" class="mt-3 text-sm sm:text-base font-light text-sky-100/85 tracking-wide"></p>
-      <button
-        id="startBtn"
-        type="button"
-        class="glow-btn mt-7 px-8 py-3.5 rounded-full text-amber-50 font-medium tracking-wide text-sm sm:text-base cursor-pointer"
-      ></button>
+      <button id="startBtn" type="button"
+        class="glow-btn mt-7 px-8 py-3.5 rounded-full text-amber-50 font-medium tracking-wide text-sm sm:text-base cursor-pointer"></button>
     </div>
   </div>
 
-    <div
-    id="scene5Prompt"
-    class="ui-layer ui-hidden fixed inset-x-0 bottom-10 sm:bottom-14 z-30 flex justify-center px-4 pointer-events-none"
-  >
-    <button
-      id="giftPromptBtn"
-      type="button"
-      class="pulse-hint pointer-events-auto px-6 py-2.5 rounded-full bg-amber-950/75 border border-amber-300/55 text-amber-100 text-sm sm:text-base backdrop-blur-md shadow-[0_0_24px_rgba(255,184,77,0.35)] cursor-pointer hover:bg-amber-900/80 transition-colors"
-    ></button>
+  <div id="scene5Prompt"
+    class="ui-layer ui-hidden fixed inset-x-0 bottom-10 sm:bottom-14 z-30 flex justify-center px-4 pointer-events-none">
+    <button id="giftPromptBtn" type="button"
+      class="pulse-hint pointer-events-auto px-6 py-2.5 rounded-full bg-amber-950/75 border border-amber-300/55 text-amber-100 text-sm sm:text-base backdrop-blur-md shadow-[0_0_24px_rgba(255,184,77,0.35)] cursor-pointer hover:bg-amber-900/80 transition-colors"></button>
   </div>
 
+  <div id="scene5Letter"
+    class="ui-layer ui-hidden fixed inset-0 z-30 flex items-end md:items-center justify-center md:justify-end p-4 sm:p-8 md:pr-10 lg:pr-16 pointer-events-none">
     <div
-    id="scene5Letter"
-    class="ui-layer ui-hidden fixed inset-0 z-30 flex items-end md:items-center justify-center md:justify-end p-4 sm:p-8 md:pr-10 lg:pr-16 pointer-events-none"
-  >
-    <div class="letter-card letter-scroll pointer-events-auto w-full max-w-md max-h-[44vh] md:max-h-[78vh] overflow-y-auto rounded-2xl p-5 sm:p-7 relative">
+      class="letter-card letter-scroll pointer-events-auto w-full max-w-md max-h-[44vh] md:max-h-[78vh] overflow-y-auto rounded-2xl p-5 sm:p-7 relative">
       <div class="flex items-center justify-between mb-3 border-b border-amber-800/15 pb-2.5">
         <span id="letterGreeting" class="font-serif-display text-2xl sm:text-3xl font-bold text-amber-950"></span>
         <span class="text-lg opacity-85" aria-hidden="true">✨</span>
@@ -79,57 +72,49 @@
 
       <div id="letterBody" class="space-y-3 text-sm sm:text-[15px] leading-relaxed text-stone-800 font-normal"></div>
 
-      <p id="letterSignature" class="mt-5 font-serif-display italic text-lg sm:text-xl font-semibold text-amber-900"></p>
+      <p id="letterSignature" class="mt-5 font-serif-display italic text-lg sm:text-xl font-semibold text-amber-900">
+      </p>
 
       <div class="mt-5 flex justify-end">
-        <button
-          id="viewBouquetBtn"
-          type="button"
-          class="px-5 py-2.5 rounded-full bg-amber-900/90 hover:bg-amber-800 text-amber-50 text-sm font-medium tracking-wide shadow-md transition-all cursor-pointer hover:translate-x-0.5"
-        ></button>
+        <button id="viewBouquetBtn" type="button"
+          class="px-5 py-2.5 rounded-full bg-amber-900/90 hover:bg-amber-800 text-amber-50 text-sm font-medium tracking-wide shadow-md transition-all cursor-pointer hover:translate-x-0.5"></button>
       </div>
     </div>
   </div>
 
-    <div
-    id="scene5BouquetNext"
-    class="ui-layer ui-hidden fixed inset-x-0 bottom-8 sm:bottom-12 z-30 flex justify-center px-4 pointer-events-none"
-  >
-    <button
-      id="lookWindowBtn"
-      type="button"
-      class="glow-btn pointer-events-auto px-7 py-3 rounded-full text-amber-50 text-sm sm:text-base font-medium tracking-wide cursor-pointer"
-    ></button>
+  <div id="scene5BouquetNext"
+    class="ui-layer ui-hidden fixed inset-x-0 bottom-8 sm:bottom-12 z-30 flex justify-center px-4 pointer-events-none">
+    <button id="lookWindowBtn" type="button"
+      class="glow-btn pointer-events-auto px-7 py-3 rounded-full text-amber-50 text-sm sm:text-base font-medium tracking-wide cursor-pointer"></button>
   </div>
 
-    <div
-    id="scene6Overlay"
-    class="ui-layer ui-hidden fixed inset-0 z-30 flex flex-col justify-between p-8 sm:p-14 md:p-16 pointer-events-none"
-  >
+  <div id="scene6Overlay"
+    class="ui-layer ui-hidden fixed inset-0 z-30 flex flex-col justify-between p-8 sm:p-14 md:p-16 pointer-events-none">
     <div class="w-full flex justify-end pt-3 sm:pt-6 md:pr-6 lg:pr-12">
       <div class="w-full sm:w-[68%] md:w-[58%] max-w-xl text-right">
-        <h1 id="finaleTitle" class="finale-title font-serif-display text-4xl sm:text-5xl md:text-6xl font-bold text-amber-50 tracking-wide leading-tight"></h1>
-        <p id="finaleSubtitle" class="mt-3 sm:mt-4 text-sm sm:text-lg font-light text-sky-100/90 drop-shadow-[0_2px_14px_rgba(0,0,0,0.7)]"></p>
+        <h1 id="finaleTitle"
+          class="finale-title font-serif-display text-4xl sm:text-5xl md:text-6xl font-bold text-amber-50 tracking-wide leading-tight">
+        </h1>
+        <p id="finaleSubtitle"
+          class="mt-3 sm:mt-4 text-sm sm:text-lg font-light text-sky-100/90 drop-shadow-[0_2px_14px_rgba(0,0,0,0.7)]">
+        </p>
       </div>
     </div>
 
     <div class="w-full flex flex-col items-center gap-3 pb-1 sm:pb-3">
-      <p id="finaleClosingNote" class="text-xs sm:text-sm font-light tracking-wider text-amber-100/75 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">Үзсэнд баярлалаа, сайхан амраарай ❄</p>
+      <p id="finaleClosingNote"
+        class="text-xs sm:text-sm font-light tracking-wider text-amber-100/75 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
+        Үзсэнд баярлалаа, сайхан амраарай ❄</p>
       <div class="flex flex-wrap items-center justify-center gap-3">
-        <button
-          id="santaAudioBtn"
-          type="button"
-          class="glow-btn font-mono-ui pointer-events-auto px-5 py-2.5 rounded-full text-amber-50 text-xs sm:text-sm font-medium tracking-wide cursor-pointer"
-        ></button>
-        <button
-          id="replayBtn"
-          type="button"
-          class="glow-btn pointer-events-auto px-6 py-2.5 rounded-full text-amber-50 text-sm font-medium tracking-wide cursor-pointer"
-        ></button>
+        <button id="santaAudioBtn" type="button"
+          class="glow-btn font-mono-ui pointer-events-auto px-5 py-2.5 rounded-full text-amber-50 text-xs sm:text-sm font-medium tracking-wide cursor-pointer"></button>
+        <button id="replayBtn" type="button"
+          class="glow-btn pointer-events-auto px-6 py-2.5 rounded-full text-amber-50 text-sm font-medium tracking-wide cursor-pointer"></button>
       </div>
     </div>
   </div>
 
   <script src="script.js"></script>
 </body>
+
 </html>
