@@ -610,34 +610,287 @@
         ];
       }
 
-      // 5-Flower Luminous Mathematical Point-and-Lines Bouquet (Symmetrical Rose Curves & Phyllotaxis)
-      function initFiveFlowerBouquet() {
-        const specs = [
-          // Center tallest hero blossom (rose-gold)
-          { dx: 0,    dy: -195, scale: 1.06, delay: 0.00, angle: 0.00,  k: 5, innerK: 6, colors: ['#ffe4ee', '#ffafc9', '#ffe0a8'] },
-          // Mid-height flanking blossoms (symmetrical peach-gold)
-          { dx: -72,  dy: -146, scale: 0.86, delay: 0.14, angle: -0.22, k: 6, innerK: 5, colors: ['#ffebd6', '#ffc28f', '#fff3c4'] },
-          { dx: 72,   dy: -146, scale: 0.86, delay: 0.20, angle: 0.22,  k: 6, innerK: 5, colors: ['#ffebd6', '#ffc28f', '#fff3c4'] },
-          // Lower outer blossoms (symmetrical pearl-lavender)
-          { dx: -118, dy: -92,  scale: 0.70, delay: 0.30, angle: -0.44, k: 8, innerK: 4, colors: ['#f2dcff', '#dcb0ff', '#fff0fa'] },
-          { dx: 118,  dy: -92,  scale: 0.70, delay: 0.36, angle: 0.44,  k: 8, innerK: 4, colors: ['#f2dcff', '#dcb0ff', '#fff0fa'] }
-        ];
+      // 6-Bloom Luminous Point-Cloud & Frosted-Velvet Bouquet (Precomputed for 60fps)
+      let bouquetCloud = null;
 
-        flowerBouquet = specs.map((sp, sIdx) => {
-          // Precompute golden-angle phyllotaxis core points (137.508 deg)
-          const corePts = [];
-          const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-          const seedCount = 26;
-          for (let i = 0; i < seedCount; i++) {
-            const r = Math.sqrt(i / seedCount) * 18 * sp.scale;
-            const theta = i * goldenAngle;
-            corePts.push({ x: Math.cos(theta) * r, y: Math.sin(theta) * r, s: 1.0 + (1 - i / seedCount) * 0.9 });
+      function initFiveFlowerBouquet() {
+        // Deterministic PRNG so point-clouds are stable across resizes
+        let seed = 20261222;
+        function rand() {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        }
+        function lerpColor(hexA, hexB, t) {
+          const a = parseInt(hexA.slice(1), 16);
+          const b = parseInt(hexB.slice(1), 16);
+          const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
+          const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
+          const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
+          return `rgb(${r},${g},${bl})`;
+        }
+
+        // Helper to push a point into a bloom's point array: [x, y, size, color, alpha, twinklePhase]
+        function addPt(arr, x, y, size, color, alpha = 0.9, tw = 0) {
+          arr.push({ x, y, s: size, c: color, a: alpha, tw });
+        }
+
+        // 1. BUNDLED EMERALD POINT-LINE STEMS (converging to grip at (0, 32))
+        const stemPoints = [];
+        const stemTargets = [
+          { x: 42, y: -195 },   // Sunflower
+          { x: -68, y: -182 },  // Spider Lily
+          { x: 88, y: -115 },   // Hydrangea
+          { x: 0, y: -125 },    // Stargazer Lily
+          { x: -66, y: -76 },   // Crimson Rose
+          { x: 64, y: -72 }     // Dusty Pink Rose
+        ];
+        stemTargets.forEach((tg, idx) => {
+          const endX = (idx - 2.5) * 4.2;
+          const endY = 58 + (idx % 2) * 6;
+          const ctrlX = tg.x * 0.42;
+          const ctrlY = tg.y * 0.48 + 18;
+          const steps = 95;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const mt = 1 - t;
+            const cx = mt * mt * tg.x + 2 * mt * t * ctrlX + t * t * endX;
+            const cy = mt * mt * tg.y + 2 * mt * t * ctrlY + t * t * endY;
+            const width = 4.2 - t * 1.4;
+            for (let k = -1; k <= 1; k++) {
+              const jx = (rand() - 0.5) * 1.6 + k * width * 0.55;
+              const jy = (rand() - 0.5) * 1.6;
+              const col = k === 0 ? '#56c260' : (k < 0 ? '#1c752b' : '#2d963e');
+              addPt(stemPoints, cx + jx, cy + jy, 1.35 + rand() * 0.85, col, 0.78 + rand() * 0.2, rand() * 6.28);
+            }
           }
-          return {
-            dx: sp.dx, dy: sp.dy, scale: sp.scale, delay: sp.delay, tilt: sp.angle,
-            k: sp.k, innerK: sp.innerK, colors: sp.colors, corePts, phase: sIdx * 0.85
-          };
         });
+
+        // 2. SUNFLOWER (Back / Top Center-Right: (42, -205))
+        const sunflowerPts = [];
+        const sfCx = 42, sfCy = -205;
+        const sfPetals = 24;
+        for (let p = 0; p < sfPetals; p++) {
+          const ang = (p / sfPetals) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+          const pLen = 58 + (p % 2) * 7;
+          const pWid = 11.5;
+          for (let i = 0; i < 42; i++) {
+            const u = rand(); // along petal 0..1
+            const v = (rand() - 0.5) * 2; // across petal -1..1
+            const taper = Math.sin(Math.pow(u, 0.72) * Math.PI);
+            const r = 20 + u * pLen;
+            const lat = v * pWid * taper;
+            const px = sfCx + Math.cos(ang) * r - Math.sin(ang) * lat;
+            const py = sfCy + Math.sin(ang) * r + Math.cos(ang) * lat;
+            const col = u < 0.28
+              ? lerpColor('#b85d00', '#f29f05', u / 0.28)
+              : lerpColor('#f29f05', '#ffd62e', (u - 0.28) / 0.72);
+            addPt(sunflowerPts, px, py, 1.3 + rand() * 0.9, col, 0.82 + rand() * 0.16, rand() * 6.28);
+          }
+          // Bright golden tip rim
+          for (let i = 0; i < 5; i++) {
+            const u = 0.86 + rand() * 0.14;
+            const r = 20 + u * pLen;
+            const px = sfCx + Math.cos(ang) * r;
+            const py = sfCy + Math.sin(ang) * r;
+            addPt(sunflowerPts, px, py, 1.25, '#fff3a8', 0.9, rand() * 6.28);
+          }
+        }
+        // Sunflower large dark espresso-brown center disk with golden-angle phyllotaxis
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < 240; i++) {
+          const frac = i / 240;
+          const r = Math.sqrt(frac) * 25;
+          const th = i * goldenAngle;
+          const px = sfCx + Math.cos(th) * r;
+          const py = sfCy + Math.sin(th) * r;
+          const col = frac > 0.82 ? '#8a4b16' : (frac > 0.5 ? '#4a200d' : '#33160a');
+          addPt(sunflowerPts, px, py, 1.45 + (1 - frac) * 0.7, col, 0.95, rand() * 6.28);
+        }
+
+        // 3. RED SPIDER LILY (Back / Top Left: (-68, -188))
+        const spiderPts = [];
+        const spiderFilaments = [];
+        const spCx = -68, spCy = -188;
+        // Curled wavy crimson petals
+        for (let p = 0; p < 10; p++) {
+          const baseAng = (p / 10) * Math.PI * 2 + 0.2;
+          for (let i = 0; i < 55; i++) {
+            const t = i / 55;
+            const curl = Math.sin(t * Math.PI * 2.2) * 8;
+            const ang = baseAng + t * 0.55;
+            const r = 6 + t * 44;
+            const px = spCx + Math.cos(ang) * r + Math.cos(ang + 1.57) * curl + (rand() - 0.5) * 4.5;
+            const py = spCy + Math.sin(ang) * r + Math.sin(ang + 1.57) * curl + (rand() - 0.5) * 4.5;
+            const col = t < 0.3 ? '#8f0710' : (t > 0.82 ? '#ff4d58' : '#e81b25');
+            addPt(spiderPts, px, py, 1.25 + rand() * 0.8, col, 0.88, rand() * 6.28);
+          }
+        }
+        // 16 long, ultra-thin sweeping arching red filaments reaching high above the sunflower
+        for (let f = 0; f < 16; f++) {
+          const spread = (f / 15) * Math.PI * 1.45 - Math.PI * 1.15;
+          const len = 82 + rand() * 58;
+          const archLift = -42 - rand() * 38;
+          const ex = spCx + Math.cos(spread) * len;
+          const ey = spCy + Math.sin(spread) * len * 0.72 + archLift * 0.45;
+          const cx = spCx + Math.cos(spread) * len * 0.45;
+          const cy = spCy + Math.sin(spread) * len * 0.35 + archLift;
+          spiderFilaments.push({ sx: spCx, sy: spCy, cx, cy, ex, ey, tw: rand() * 6.28 });
+        }
+
+        // 4. BLUE-VIOLET HYDRANGEA (Mid Right: (88, -118))
+        const hydrangeaPts = [];
+        const hyCx = 88, hyCy = -118;
+        const hyColors = ['#52d1ff', '#3f8ef2', '#7386e8', '#a076f9'];
+        // Spherical dome packed with 38 tiny 4-petal florets
+        for (let fl = 0; fl < 38; fl++) {
+          const fr = Math.sqrt(fl / 38) * 52;
+          const fAng = fl * goldenAngle;
+          const fx = hyCx + Math.cos(fAng) * fr;
+          const fy = hyCy + Math.sin(fAng) * fr * 0.92;
+          // 3D spherical lighting: brighter top-left, deeper violet bottom-right
+          const light = Math.max(0, Math.min(1, 0.65 - (fx - hyCx) / 95 - (fy - hyCy) / 95));
+          const baseCol = hyColors[Math.min(3, Math.floor((1 - light) * 3.6 + (fl % 2) * 0.4))];
+          const darkShadow = '#241c5e';
+          for (let pet = 0; pet < 4; pet++) {
+            const pAng = (pet / 4) * Math.PI * 2 + (fl * 0.7);
+            for (let d = 0; d < 9; d++) {
+              const u = rand();
+              const v = (rand() - 0.5) * 2;
+              const pr = 2 + u * 8.5;
+              const pw = v * 4.2 * Math.sin(u * Math.PI);
+              const px = fx + Math.cos(pAng) * pr - Math.sin(pAng) * pw;
+              const py = fy + Math.sin(pAng) * pr + Math.cos(pAng) * pw;
+              const col = u < 0.25 ? darkShadow : lerpColor(baseCol, '#e8f6ff', light * 0.45 * u);
+              addPt(hydrangeaPts, px, py, 1.2 + rand() * 0.7, col, 0.85, rand() * 6.28);
+            }
+          }
+          addPt(hydrangeaPts, fx, fy, 1.5, '#e0f7ff', 0.95, rand() * 6.28);
+        }
+
+        // 5. CENTER FOCAL POINT — MAGENTA-PINK STARGAZER LILY ((0, -128))
+        const lilyPts = [];
+        const lilyStamens = [];
+        const liCx = 0, liCy = -128;
+        for (let p = 0; p < 6; p++) {
+          const ang = (p / 6) * Math.PI * 2 - Math.PI / 2;
+          const pLen = 78;
+          const pWid = 24;
+          // Dense velvet petal body
+          for (let i = 0; i < 210; i++) {
+            const u = rand();
+            const v = (rand() - 0.5) * 2;
+            const env = Math.sin(Math.pow(u, 0.65) * Math.PI);
+            const ripple = Math.sin(u * 14) * 1.6 * Math.abs(v);
+            const r = 6 + u * pLen;
+            const lat = v * pWid * env + ripple;
+            const px = liCx + Math.cos(ang) * r - Math.sin(ang) * lat;
+            const py = liCy + Math.sin(ang) * r + Math.cos(ang) * lat;
+
+            let col;
+            if (Math.abs(v) > 0.76 || u > 0.84) {
+              col = lerpColor('#ff85b3', '#fff5f9', Math.min(1, (Math.abs(v) - 0.7) * 3.2 + (u > 0.84 ? 0.6 : 0)));
+            } else {
+              col = lerpColor('#e01453', '#ff70a6', Math.abs(v) * 0.8 + u * 0.3);
+            }
+            addPt(lilyPts, px, py, 1.3 + rand() * 0.85, col, 0.88, rand() * 6.28);
+          }
+          // Fine dark ruby speckles in center throat
+          for (let s = 0; s < 22; s++) {
+            const u = 0.14 + rand() * 0.52;
+            const v = (rand() - 0.5) * 0.75;
+            const env = Math.sin(Math.pow(u, 0.65) * Math.PI);
+            const r = 6 + u * pLen;
+            const lat = v * pWid * env;
+            const px = liCx + Math.cos(ang) * r - Math.sin(ang) * lat;
+            const py = liCy + Math.sin(ang) * r + Math.cos(ang) * lat;
+            addPt(lilyPts, px, py, 1.45, '#4f031b', 0.92, 0);
+          }
+          // Bright frosted white/silver-pink ruffled outer rim
+          for (let rim = 0; rim < 44; rim++) {
+            const u = 0.12 + (rim / 44) * 0.88;
+            const env = Math.sin(Math.pow(u, 0.65) * Math.PI);
+            const r = 6 + u * pLen;
+            [-1, 1].forEach((side) => {
+              const lat = side * pWid * env;
+              const px = liCx + Math.cos(ang) * r - Math.sin(ang) * lat;
+              const py = liCy + Math.sin(ang) * r + Math.cos(ang) * lat;
+              addPt(lilyPts, px, py, 1.35 + rand() * 0.6, '#fff7fb', 0.92, rand() * 6.28);
+            });
+          }
+        }
+        // 6 curving yellow-green stamens tipped with bright orange-amber anthers
+        for (let st = 0; st < 6; st++) {
+          const ang = (st / 6) * Math.PI * 2 - Math.PI / 2 + 0.3;
+          const len = 34 + (st % 2) * 5;
+          const ex = liCx + Math.cos(ang) * len;
+          const ey = liCy + Math.sin(ang) * len - 4;
+          const cx = liCx + Math.cos(ang) * len * 0.52;
+          const cy = liCy + Math.sin(ang) * len * 0.52 - 10;
+          lilyStamens.push({ sx: liCx, sy: liCy, cx, cy, ex, ey, tw: rand() * 6.28 });
+        }
+
+        // Helper for Layered Frosted-Velvet Roses
+        function buildVelvetRose(rx, ry, radius, darkCol, midCol, lightCol, rimCol, hasGoldCenter) {
+          const pts = [];
+          const rings = 5;
+          for (let ring = 0; ring < rings; ring++) {
+            const ringFrac = ring / (rings - 1);
+            const rBase = 5 + ringFrac * radius;
+            const petCount = 4 + ring * 2;
+            const ptsPerPet = 48 + ring * 18;
+            for (let p = 0; p < petCount; p++) {
+              const baseAng = (p / petCount) * Math.PI * 2 + ring * 0.65;
+              const span = (Math.PI * 2 / petCount) * 1.15;
+              for (let i = 0; i < ptsPerPet; i++) {
+                const u = rand(); // radial depth within petal 0..1
+                const v = (rand() - 0.5) * span;
+                const ang = baseAng + v;
+                const r = rBase * (0.58 + u * 0.52) + Math.cos(v * 2) * 3;
+                const px = rx + Math.cos(ang) * r;
+                const py = ry + Math.sin(ang) * r * 0.92;
+                const col = u < 0.32
+                  ? darkCol
+                  : lerpColor(midCol, lightCol, (u - 0.32) / 0.68);
+                addPt(pts, px, py, 1.3 + rand() * 0.8, col, 0.86 + rand() * 0.12, rand() * 6.28);
+              }
+              // Frosted white-pink particle rim along every petal ridge
+              for (let rim = 0; rim < 22; rim++) {
+                const v = ((rim / 21) - 0.5) * span * 0.96;
+                const ang = baseAng + v;
+                const r = rBase * 1.09 + Math.cos(v * 2) * 2.5;
+                const px = rx + Math.cos(ang) * r + (rand() - 0.5) * 1.2;
+                const py = ry + Math.sin(ang) * r * 0.92 + (rand() - 0.5) * 1.2;
+                addPt(pts, px, py, 1.25 + rand() * 0.7, rimCol, 0.92, rand() * 6.28);
+              }
+            }
+          }
+          if (hasGoldCenter) {
+            for (let g = 0; g < 22; g++) {
+              const r = Math.sqrt(g / 22) * 7.5;
+              const th = g * goldenAngle;
+              addPt(pts, rx + Math.cos(th) * r, ry + Math.sin(th) * r, 1.45, '#ffe066', 0.96, rand() * 6.28);
+            }
+          }
+          return pts;
+        }
+
+        // 6. FRONT / BOTTOM LEFT — DEEP CRIMSON ROSE ((-66, -78))
+        const crimsonRosePts = buildVelvetRose(-66, -78, 44, '#5e0409', '#9c0913', '#d1111e', '#ffe4ee', false);
+
+        // 7. FRONT / BOTTOM RIGHT — DUSTY PINK / ROSE-MAUVE ROSE ((64, -74))
+        const dustyRosePts = buildVelvetRose(64, -74, 42, '#4a1420', '#8f384a', '#e07589', '#fff0f5', true);
+
+        bouquetCloud = {
+          stems: stemPoints,
+          sunflower: sunflowerPts,
+          spider: spiderPts,
+          spiderFilaments,
+          hydrangea: hydrangeaPts,
+          lily: lilyPts,
+          lilyStamens,
+          crimsonRose: crimsonRosePts,
+          dustyRose: dustyRosePts
+        };
       }
 
       // =========================================================================
@@ -1801,395 +2054,127 @@
         ctx.restore();
       }
 
-      function drawSculptedLeaf(x, y, angle, len, width, bloom) {
-        if (bloom <= 0.02) return;
-        const L = len * bloom;
-        const Wd = width * bloom;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
-
-        const grad = ctx.createLinearGradient(0, 0, L, 0);
-        grad.addColorStop(0, 'rgba(56, 178, 138, 0.14)');
-        grad.addColorStop(0.6, 'rgba(110, 231, 183, 0.24)');
-        grad.addColorStop(1, 'rgba(209, 250, 229, 0.30)');
-        ctx.fillStyle = grad;
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(L * 0.45, -Wd, L, 0);
-        ctx.quadraticCurveTo(L * 0.45, Wd, 0, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(167, 243, 208, 0.78)';
-        ctx.lineWidth = 1.05;
-        ctx.stroke();
-
-        // Central vein + lateral ribs
-        ctx.strokeStyle = 'rgba(236, 253, 245, 0.55)';
-        ctx.lineWidth = 0.75;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(L * 0.92, 0);
-        for (let i = 1; i <= 3; i++) {
-          const vx = L * (i * 0.23);
-          const vw = Wd * (0.65 - i * 0.12);
-          ctx.moveTo(vx, 0);
-          ctx.lineTo(vx + L * 0.13, -vw);
-          ctx.moveTo(vx, 0);
-          ctx.lineTo(vx + L * 0.13, vw);
+      function drawPointCloudLayer(pts, progress, offsetX, offsetY, scaleFactor, twinkleSpeed = 3.2) {
+        if (!pts || progress <= 0.01) return;
+        const count = Math.floor(pts.length * Math.min(1, progress));
+        for (let i = 0; i < count; i++) {
+          const pt = pts[i];
+          const tw = pt.tw ? (0.82 + 0.18 * Math.sin(globalTime * twinkleSpeed + pt.tw)) : 1;
+          ctx.globalAlpha = pt.a * tw * Math.min(1, progress * 1.35);
+          ctx.fillStyle = pt.c;
+          const sz = pt.s * scaleFactor;
+          ctx.fillRect(pt.x * scaleFactor + offsetX - sz * 0.5, pt.y * scaleFactor + offsetY - sz * 0.5, sz, sz);
         }
-        ctx.stroke();
-
-        // Tip node
-        ctx.fillStyle = '#ecfdf5';
-        ctx.beginPath();
-        ctx.arc(L, 0, 1.35 * bloom, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      function drawBouquetWrapAndBow(wrapP) {
-        if (wrapP <= 0.02) return;
-        const w = easeOutCubic(wrapP);
-
-        ctx.save();
-        ctx.globalAlpha = w;
-
-        // Translucent glowing tulle / paper cone behind & around lower stems
-        const coneGrad = ctx.createLinearGradient(0, -108, 0, 46);
-        coneGrad.addColorStop(0, 'rgba(255, 242, 224, 0.06)');
-        coneGrad.addColorStop(0.55, 'rgba(255, 225, 195, 0.15)');
-        coneGrad.addColorStop(1, 'rgba(255, 210, 165, 0.24)');
-
-        ctx.fillStyle = coneGrad;
-        ctx.beginPath();
-        ctx.moveTo(-66 * w, -104 * w);
-        ctx.quadraticCurveTo(0, -120 * w, 66 * w, -104 * w);
-        ctx.lineTo(14 * w, 46 * w);
-        ctx.quadraticCurveTo(0, 54 * w, -14 * w, 46 * w);
-        ctx.closePath();
-        ctx.fill();
-
-        // Fine wireframe cone ribs & diamond lattice
-        ctx.strokeStyle = 'rgba(255, 232, 200, 0.42)';
-        ctx.lineWidth = 0.85;
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255, 224, 185, 0.24)';
-        ctx.lineWidth = 0.7;
-        for (let i = -3; i <= 3; i++) {
-          ctx.beginPath();
-          ctx.moveTo(i * 19 * w, -106 * w);
-          ctx.lineTo(i * 3.8 * w, 46 * w);
-          ctx.stroke();
-        }
-        // Curved latitude wrap arc
-        ctx.beginPath();
-        ctx.moveTo(-48 * w, -58 * w);
-        ctx.quadraticCurveTo(0, -44 * w, 48 * w, -58 * w);
-        ctx.moveTo(-32 * w, -24 * w);
-        ctx.quadraticCurveTo(0, -14 * w, 32 * w, -24 * w);
-        ctx.stroke();
-
-        // Ornate golden ribbon bow at the waist
-        const bowY = -8 * w;
-        const bowGlow = ctx.createRadialGradient(0, bowY, 2, 0, bowY, 44 * w);
-        bowGlow.addColorStop(0, 'rgba(255, 218, 145, 0.52)');
-        bowGlow.addColorStop(1, 'rgba(255, 190, 110, 0)');
-        ctx.fillStyle = bowGlow;
-        ctx.beginPath();
-        ctx.arc(0, bowY, 44 * w, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Ribbon band
-        ctx.strokeStyle = 'rgba(255, 224, 155, 0.92)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(-18 * w, bowY - 2);
-        ctx.quadraticCurveTo(0, bowY + 4, 18 * w, bowY - 2);
-        ctx.stroke();
-
-        // Left & Right sculpted bow loops
-        [-1, 1].forEach((dir) => {
-          ctx.fillStyle = 'rgba(255, 215, 145, 0.22)';
-          ctx.strokeStyle = 'rgba(255, 232, 175, 0.9)';
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.moveTo(0, bowY);
-          ctx.bezierCurveTo(dir * 26 * w, bowY - 22 * w, dir * 36 * w, bowY + 12 * w, 0, bowY + 3);
-          ctx.fill();
-          ctx.stroke();
-
-          // Trailing curved ribbon tail
-          ctx.beginPath();
-          ctx.moveTo(dir * 3 * w, bowY + 2);
-          ctx.quadraticCurveTo(dir * 18 * w, bowY + 24 * w, dir * 24 * w, bowY + 44 * w);
-          ctx.stroke();
-
-          // Gold tip node
-          ctx.fillStyle = '#fffbeb';
-          ctx.beginPath();
-          ctx.arc(dir * 24 * w, bowY + 44 * w, 1.5, 0, Math.PI * 2);
-          ctx.fill();
-        });
-
-        // Central knot
-        ctx.fillStyle = '#fde68a';
-        ctx.beginPath();
-        ctx.arc(0, bowY + 1, 3.8 * w, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-      }
-
-      function drawBabysBreath(babyP, sway) {
-        if (babyP <= 0.02) return;
-        const p = easeOutCubic(babyP);
-        const clusters = [
-          { x: -46, y: -154, r: 16 },
-          { x: 48,  y: -152, r: 16 },
-          { x: -94, y: -116, r: 14 },
-          { x: 94,  y: -114, r: 14 },
-          { x: -24, y: -112, r: 13 },
-          { x: 26,  y: -110, r: 13 }
-        ];
-
-        ctx.save();
-        clusters.forEach((cl, idx) => {
-          const cx = cl.x * p + Math.sin(sway + idx) * 6;
-          const cy = cl.y * p;
-
-          // Fine twig from center
-          ctx.strokeStyle = 'rgba(167, 243, 208, 0.36)';
-          ctx.lineWidth = 0.75;
-          ctx.beginPath();
-          ctx.moveTo(cx * 0.25, -45 * p);
-          ctx.quadraticCurveTo(cx * 0.65, cy * 0.75, cx, cy);
-          ctx.stroke();
-
-          // Tiny twinkling star-dot cluster
-          for (let j = 0; j < 7; j++) {
-            const ang = (j / 7) * Math.PI * 2 + idx;
-            const dist = (4 + (j % 3) * 4.5) * p;
-            const bx = cx + Math.cos(ang) * dist;
-            const by = cy + Math.sin(ang) * dist;
-            const tw = 0.55 + 0.45 * Math.sin(globalTime * 4.2 + idx * 1.7 + j);
-
-            ctx.strokeStyle = `rgba(255, 245, 240, ${0.28 * tw})`;
-            ctx.lineWidth = 0.55;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(bx, by);
-            ctx.stroke();
-
-            ctx.fillStyle = `rgba(255, 250, 245, ${0.9 * tw})`;
-            ctx.beginPath();
-            ctx.arc(bx, by, 1.35 * p, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        });
-        ctx.restore();
-      }
-
-      function drawSculptedPetalLayer(k, rMax, color, rot, lw, bloom, twinkleSeed) {
-        ctx.save();
-        ctx.rotate(rot);
-
-        // Translucent gradient petal fill
-        const fillGrad = ctx.createRadialGradient(0, 0, rMax * 0.12, 0, 0, rMax);
-        fillGrad.addColorStop(0, 'rgba(255, 245, 235, 0.04)');
-        fillGrad.addColorStop(0.65, color.replace(')', ', 0.14)').replace('rgb', 'rgba').startsWith('#') ? 'rgba(255, 200, 220, 0.14)' : 'rgba(255, 200, 220, 0.14)');
-        fillGrad.addColorStop(1, 'rgba(255, 235, 245, 0.03)');
-
-        ctx.beginPath();
-        const step = 0.05;
-        for (let t = 0; t <= Math.PI * 2 + 0.02; t += step) {
-          const r = rMax * (0.34 + 0.66 * Math.pow(Math.abs(Math.cos((k * t) / 2)), 0.85));
-          const px = Math.cos(t) * r;
-          const py = Math.sin(t) * r;
-          if (t === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fillStyle = fillGrad;
-        ctx.fill();
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lw;
-        ctx.stroke();
-
-        // Fine wireframe meridian ribs & curved latitude mesh arcs
-        const petalCount = k * 2;
-        ctx.strokeStyle = color;
-        ctx.globalAlpha = 0.38 * bloom;
-        ctx.lineWidth = 0.65;
-
-        for (let i = 0; i < petalCount; i++) {
-          const tMid = (i / petalCount) * Math.PI * 2;
-          const rPeak = rMax * (0.34 + 0.66 * Math.pow(Math.abs(Math.cos((k * tMid) / 2)), 0.85));
-          if (rPeak < rMax * 0.72) continue;
-
-          // Meridian rib from core to petal crown
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(tMid) * rPeak * 0.28, Math.sin(tMid) * rPeak * 0.28);
-          ctx.lineTo(Math.cos(tMid) * rPeak, Math.sin(tMid) * rPeak);
-          ctx.stroke();
-
-          // Latitude mesh arc across petal width
-          const tSpan = (Math.PI / petalCount) * 0.62;
-          const latR = rPeak * 0.68;
-          ctx.beginPath();
-          ctx.arc(0, 0, latR, tMid - tSpan, tMid + tSpan);
-          ctx.stroke();
-
-          // Twinkling micro-node at meridian/latitude intersection
-          const tw = 0.55 + 0.45 * Math.sin(globalTime * 3.8 + i + twinkleSeed);
-          ctx.save();
-          ctx.globalAlpha = 0.9 * tw * bloom;
-          ctx.fillStyle = '#fff9f2';
-          ctx.beginPath();
-          ctx.arc(Math.cos(tMid) * latR, Math.sin(tMid) * latR, 1.15, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Bright crown tip on every petal
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 7;
-          ctx.beginPath();
-          ctx.arc(Math.cos(tMid) * rPeak, Math.sin(tMid) * rPeak, 1.65, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        ctx.restore();
       }
 
       function drawFiveFlowerBouquet(x, y, progress, scaleMult = 1) {
-        if (progress <= 0.01) return;
+        if (progress <= 0.01 || !bouquetCloud) return;
 
-        const breath = 1 + Math.sin(globalTime * 1.6) * 0.016;
-        const sway = Math.sin(globalTime * 1.35) * 0.04 + pointer.x * 0.08 + Math.sin(globalTime * 5.5) * bouquetImpulse;
-        const tiltY = pointer.y * 10;
+        const breath = 1 + Math.sin(globalTime * 1.5) * 0.014;
+        const sway = Math.sin(globalTime * 1.25) * 0.032 + pointer.x * 0.065 + Math.sin(globalTime * 5.5) * bouquetImpulse;
+        const pxTilt = pointer.x * 10;
+        const pyTilt = pointer.y * 8;
 
-        // Progressive stage curves
-        const stemP = easeOutCubic(Math.min(1, progress / 0.35));
-        const leafP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.10) / 0.35)));
-        const wrapP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.18) / 0.35)));
-        const babyP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.36) / 0.38)));
+        // Progressive emergence timings
+        const stemP = easeOutCubic(Math.min(1, progress / 0.42));
+        const backP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.16) / 0.52)));
+        const midP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.28) / 0.52)));
+        const frontP = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.40) / 0.55)));
 
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(scaleMult * breath, scaleMult * breath);
+        ctx.rotate(sway * 0.35);
 
-        // Ambient soft hero halo behind the entire bouquet
-        const heroHalo = ctx.createRadialGradient(0, -135, 12, 0, -135, 220);
-        heroHalo.addColorStop(0, `rgba(255, 215, 175, ${0.24 * progress})`);
-        heroHalo.addColorStop(0.55, `rgba(255, 165, 210, ${0.09 * progress})`);
-        heroHalo.addColorStop(1, 'rgba(255, 165, 210, 0)');
+        // Soft ambient glow behind the bouquet
+        const heroHalo = ctx.createRadialGradient(0, -135, 16, 0, -135, 225);
+        heroHalo.addColorStop(0, `rgba(255, 195, 210, ${0.18 * progress})`);
+        heroHalo.addColorStop(0.55, `rgba(140, 185, 255, ${0.09 * progress})`);
+        heroHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = heroHalo;
         ctx.beginPath();
-        ctx.arc(0, -135, 220, 0, Math.PI * 2);
+        ctx.arc(0, -135, 225, 0, Math.PI * 2);
         ctx.fill();
 
-        // 1. Stems with luminous nodes
-        flowerBouquet.forEach((f) => {
-          const sp = easeOutCubic(Math.max(0, Math.min(1, (stemP - f.delay * 0.35) / 0.65)));
-          if (sp <= 0.01) return;
-          const topX = f.dx * sp + Math.sin(sway + f.phase * 0.2) * 14 + pointer.x * 8 * f.scale;
-          const topY = f.dy * sp + tiltY * 0.45;
+        // 1. Bundled emerald point-line stems
+        drawPointCloudLayer(bouquetCloud.stems, stemP, pxTilt * 0.15, pyTilt * 0.15, 1, 2.2);
 
-          const stemGrad = ctx.createLinearGradient(0, 26, topX, topY);
-          stemGrad.addColorStop(0, 'rgba(110, 231, 183, 0.45)');
-          stemGrad.addColorStop(1, 'rgba(167, 243, 208, 0.88)');
-          ctx.strokeStyle = stemGrad;
-          ctx.lineWidth = 1.65;
-          ctx.beginPath();
-          ctx.moveTo(0, 28 * sp);
-          ctx.quadraticCurveTo(topX * 0.34, topY * 0.54, topX, topY);
-          ctx.stroke();
-        });
+        // 2. Back / Top Center-Right: Sunflower
+        drawPointCloudLayer(bouquetCloud.sunflower, backP, pxTilt * 0.35, pyTilt * 0.35, 1, 3.0);
 
-        // 2. Veined luminous leaves
-        drawSculptedLeaf(-14, -36, -2.35 + sway * 0.2, 62, 16, leafP);
-        drawSculptedLeaf(14, -36, -0.79 + sway * 0.2, 62, 16, leafP);
-        drawSculptedLeaf(-34, -72, -2.65 + sway * 0.25, 52, 13, leafP);
-        drawSculptedLeaf(34, -72, -0.49 + sway * 0.25, 52, 13, leafP);
-
-        // 3. Tulle wrap & golden ribbon bow
-        drawBouquetWrapAndBow(wrapP);
-
-        // 4. Delicate baby's-breath clusters
-        drawBabysBreath(babyP, sway);
-
-        // 5. 5 Symmetrical Ultra-Detailed Blossoms
-        flowerBouquet.forEach((f, fIdx) => {
-          const bloom = easeOutCubic(Math.max(0, Math.min(1, (progress - 0.22 - f.delay * 0.55) / 0.55)));
-          if (bloom <= 0.01) return;
-
-          const outerP = easeOutCubic(Math.min(1, bloom / 0.65));
-          const innerP = easeOutCubic(Math.max(0, Math.min(1, (bloom - 0.22) / 0.6)));
-          const stamenP = easeOutCubic(Math.max(0, Math.min(1, (bloom - 0.42) / 0.5)));
-          const coreP = easeOutCubic(Math.max(0, Math.min(1, (bloom - 0.55) / 0.45)));
-
-          const topX = f.dx * stemP + Math.sin(sway + f.phase * 0.2) * 14 + pointer.x * 12 * f.scale;
-          const topY = f.dy * stemP + tiltY * 0.65;
-
+        // 3. Back / Top Left: Red Spider Lily + arching golden-tipped filaments
+        drawPointCloudLayer(bouquetCloud.spider, backP, pxTilt * 0.4, pyTilt * 0.4, 1, 3.4);
+        if (backP > 0.12) {
+          const filP = easeOutCubic(Math.min(1, (backP - 0.12) / 0.88));
           ctx.save();
-          ctx.translate(topX, topY);
-          ctx.rotate(f.tilt + sway * 0.35);
-
-          const outerR = 66 * f.scale * outerP;
-          const halo = ctx.createRadialGradient(0, 0, 3, 0, 0, outerR * 1.48);
-          halo.addColorStop(0, 'rgba(255, 224, 180, 0.52)');
-          halo.addColorStop(0.5, 'rgba(255, 165, 205, 0.18)');
-          halo.addColorStop(1, 'rgba(255, 165, 205, 0)');
-          ctx.fillStyle = halo;
-          ctx.beginPath();
-          ctx.arc(0, 0, outerR * 1.48, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Outer & mid sculpted petal layers
-          drawSculptedPetalLayer(f.k, outerR, f.colors[2], globalTime * 0.07, 1.15, outerP, fIdx);
-          if (innerP > 0.02) {
-            drawSculptedPetalLayer(f.k, outerR * 0.77 * innerP, f.colors[1], -globalTime * 0.05 + Math.PI / f.k, 1.0, innerP, fIdx + 2);
-            drawSculptedPetalLayer(f.innerK, outerR * 0.53 * innerP, f.colors[0], globalTime * 0.09, 0.9, innerP, fIdx + 4);
-          }
-
-          // Arching stamens with glowing pollen tips
-          if (stamenP > 0.02) {
-            const stCount = 10;
-            for (let i = 0; i < stCount; i++) {
-              const ang = (i / stCount) * Math.PI * 2 + globalTime * 0.06;
-              const len = 24 * f.scale * stamenP;
-              const sx = Math.cos(ang) * len;
-              const sy = Math.sin(ang) * len;
-              ctx.strokeStyle = 'rgba(255, 232, 175, 0.55)';
-              ctx.lineWidth = 0.75;
-              ctx.beginPath();
-              ctx.moveTo(0, 0);
-              ctx.quadraticCurveTo(sx * 0.5 + 3, sy * 0.5 - 3, sx, sy);
-              ctx.stroke();
-
-              ctx.fillStyle = '#fffbeb';
-              ctx.beginPath();
-              ctx.arc(sx, sy, 1.3 * stamenP, 0, Math.PI * 2);
-              ctx.fill();
+          ctx.translate(pxTilt * 0.4, pyTilt * 0.4);
+          bouquetCloud.spiderFilaments.forEach((f) => {
+            const steps = 22;
+            const maxStep = Math.floor(steps * filP);
+            for (let i = 0; i <= maxStep; i++) {
+              const t = i / steps;
+              const mt = 1 - t;
+              const fx = mt * mt * f.sx + 2 * mt * t * f.cx + t * t * f.ex;
+              const fy = mt * mt * f.sy + 2 * mt * t * f.cy + t * t * f.ey;
+              ctx.globalAlpha = 0.82 * filP;
+              ctx.fillStyle = t > 0.75 ? '#ff4754' : '#e81b25';
+              ctx.fillRect(fx - 0.75, fy - 0.75, 1.5, 1.5);
             }
-          }
-
-          // Golden-angle phyllotaxis luminous seed center
-          if (coreP > 0.02) {
-            f.corePts.forEach((pt, pIdx) => {
-              const tw = 0.7 + 0.3 * Math.sin(globalTime * 4 + pIdx);
-              ctx.fillStyle = `rgba(255, 240, 185, ${0.95 * tw * coreP})`;
+            if (filP > 0.85) {
+              const tw = 0.75 + 0.25 * Math.sin(globalTime * 4.2 + f.tw);
+              ctx.globalAlpha = tw;
+              ctx.fillStyle = '#ffe64d';
+              ctx.shadowColor = '#ffd43b';
+              ctx.shadowBlur = 7;
               ctx.beginPath();
-              ctx.arc(pt.x * coreP, pt.y * coreP, pt.s * 0.95 * coreP, 0, Math.PI * 2);
+              ctx.arc(f.ex, f.ey, 2.2, 0, Math.PI * 2);
               ctx.fill();
-            });
-          }
-
+              ctx.shadowBlur = 0;
+            }
+          });
           ctx.restore();
-        });
+        }
+
+        // 4. Mid Right: Blue-Violet Hydrangea
+        drawPointCloudLayer(bouquetCloud.hydrangea, midP, pxTilt * 0.65, pyTilt * 0.65, 1, 3.6);
+
+        // 5. Center Focal Point: Magenta-Pink Stargazer Lily + 6 curving stamens
+        drawPointCloudLayer(bouquetCloud.lily, midP, pxTilt * 0.85, pyTilt * 0.85, 1, 3.5);
+        if (midP > 0.2) {
+          const stP = easeOutCubic(Math.min(1, (midP - 0.2) / 0.8));
+          ctx.save();
+          ctx.translate(pxTilt * 0.85, pyTilt * 0.85);
+          bouquetCloud.lilyStamens.forEach((s) => {
+            const steps = 16;
+            const maxStep = Math.floor(steps * stP);
+            for (let i = 0; i <= maxStep; i++) {
+              const t = i / steps;
+              const mt = 1 - t;
+              const sx = mt * mt * s.sx + 2 * mt * t * s.cx + t * t * s.ex;
+              const sy = mt * mt * s.sy + 2 * mt * t * s.cy + t * t * s.ey;
+              ctx.globalAlpha = 0.9 * stP;
+              ctx.fillStyle = '#d7e85a';
+              ctx.fillRect(sx - 0.9, sy - 0.9, 1.8, 1.8);
+            }
+            if (stP > 0.82) {
+              ctx.globalAlpha = 0.95;
+              ctx.fillStyle = '#ff8c1a';
+              ctx.shadowColor = '#ffa94d';
+              ctx.shadowBlur = 6;
+              ctx.beginPath();
+              ctx.ellipse(s.ex, s.ey, 3.4, 1.9, 0.4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+            }
+          });
+          ctx.restore();
+        }
+
+        // 6. Front / Bottom Left: Deep Crimson Rose
+        drawPointCloudLayer(bouquetCloud.crimsonRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8);
+
+        // 7. Front / Bottom Right: Dusty Pink / Rose-Mauve Rose
+        drawPointCloudLayer(bouquetCloud.dustyRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8);
 
         ctx.restore();
       }
