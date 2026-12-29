@@ -1118,15 +1118,32 @@
         ctx.arc(0, 0, 92, 0, Math.PI * 2);
         ctx.fill();
 
+        const rotY = pointer.x * 0.28 + Math.sin(globalTime * 0.9) * 0.08 + (shake > 0 ? Math.sin(globalTime * 28) * shake * 0.2 : 0);
+        const rotX = -pointer.y * 0.16;
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
         const pts = globe.pts;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
-          const px = p.sx + (p.x - p.sx) * formE;
-          const py = p.sy + (p.y - p.sy) * formE;
+          const lx = p.sx + (p.x - p.sx) * formE;
+          const ly = p.sy + (p.y - p.sy) * formE;
+          // Approximate spherical/cylindrical 3D Z depth for genuine 3D rotation
+          const lz = Math.sin(p.tw) * 14 * formE;
+
+          const x1 = lx * cosY - lz * sinY;
+          const z1 = lx * sinY + lz * cosY;
+          const y2 = ly * cosX - z1 * sinX;
+          const z2 = ly * sinX + z1 * cosX;
+          const persp = 420 / (420 - z2);
+
+          const px = x1 * persp;
+          const py = y2 * persp;
+          const sz = p.s * persp;
           const tw = 0.8 + 0.2 * Math.sin(globalTime * 3.2 + p.tw);
           ctx.globalAlpha = p.a * tw * fadeIn;
           ctx.fillStyle = p.c;
-          ctx.fillRect(px - p.s * 0.5, py - p.s * 0.5, p.s, p.s);
+          ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
         }
 
         // Gentle swirling internal snowflakes once formed (boosted when shaken)
@@ -1417,31 +1434,39 @@
 
       function drawMoon(x, y, r, glowStrength = 1) {
         ctx.save();
-        const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 3.2);
-        halo.addColorStop(0, `rgba(255, 244, 214, ${0.44 * glowStrength})`);
-        halo.addColorStop(0.45, `rgba(170, 215, 255, ${0.15 * glowStrength})`);
+        const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 3.4);
+        halo.addColorStop(0, `rgba(255, 244, 214, ${0.48 * glowStrength})`);
+        halo.addColorStop(0.42, `rgba(170, 215, 255, ${0.17 * glowStrength})`);
         halo.addColorStop(1, 'rgba(4, 9, 26, 0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(x, y, r * 3.2, 0, Math.PI * 2);
+        ctx.arc(x, y, r * 3.4, 0, Math.PI * 2);
         ctx.fill();
 
-        const disc = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.1, x, y, r);
-        disc.addColorStop(0, '#fffdf7');
-        disc.addColorStop(0.75, '#f4ebd5');
-        disc.addColorStop(1, '#dfd2b5');
+        const disc = ctx.createRadialGradient(x - r * 0.28, y - r * 0.28, r * 0.08, x, y, r);
+        disc.addColorStop(0, '#ffffff');
+        disc.addColorStop(0.55, '#f6eed9');
+        disc.addColorStop(0.88, '#dfd2b5');
+        disc.addColorStop(1, '#b8a88a');
         ctx.fillStyle = disc;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(175, 160, 130, 0.22)';
+        // 3D lunar craters with inner rim shading
         [
           { dx: -0.32, dy: -0.18, cr: 0.22 }, { dx: 0.28, dy: 0.25, cr: 0.18 },
           { dx: 0.18, dy: -0.35, cr: 0.12 }, { dx: -0.15, dy: 0.38, cr: 0.14 }
         ].forEach((c) => {
+          const cx = x + c.dx * r;
+          const cy = y + c.dy * r;
+          const cr = c.cr * r;
+          const cg = ctx.createRadialGradient(cx + cr * 0.2, cy + cr * 0.2, cr * 0.1, cx, cy, cr);
+          cg.addColorStop(0, 'rgba(145, 132, 106, 0.28)');
+          cg.addColorStop(1, 'rgba(185, 170, 140, 0.08)');
+          ctx.fillStyle = cg;
           ctx.beginPath();
-          ctx.arc(x + c.dx * r, y + c.dy * r, c.cr * r, 0, Math.PI * 2);
+          ctx.arc(cx, cy, cr, 0, Math.PI * 2);
           ctx.fill();
         });
         ctx.restore();
@@ -1487,10 +1512,24 @@
           if (s.y > H + 10) { s.y = -10; s.x = Math.random() * W; }
           if (s.x > W + 10) s.x = -10;
           if (s.x < -10) s.x = W + 10;
-          ctx.fillStyle = `rgba(240, 248, 255, ${s.alpha})`;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-          ctx.fill();
+
+          // 3D depth parallax based on flake radius
+          const px = s.x + pointer.x * s.r * 11;
+          const py = s.y + pointer.y * s.r * 7;
+          if (s.r > 2.0) {
+            const g = ctx.createRadialGradient(px, py, 0, px, py, s.r * 1.9);
+            g.addColorStop(0, `rgba(245, 250, 255, ${s.alpha})`);
+            g.addColorStop(1, 'rgba(240, 248, 255, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(px, py, s.r * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = `rgba(240, 248, 255, ${s.alpha})`;
+            ctx.beginPath();
+            ctx.arc(px, py, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
         });
       }
 
@@ -1888,10 +1927,32 @@
 
         const floorY = H * 0.72;
         const floorGrad = ctx.createLinearGradient(0, floorY, 0, H);
-        floorGrad.addColorStop(0, '#361d11');
-        floorGrad.addColorStop(1, '#1d0f08');
+        floorGrad.addColorStop(0, '#3d2113');
+        floorGrad.addColorStop(1, '#180c06');
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, floorY, W, H - floorY);
+
+        // 3D perspective floorboards & baseboard molding
+        ctx.fillStyle = '#26130a';
+        ctx.fillRect(0, floorY - 5, W, 6);
+        ctx.strokeStyle = 'rgba(15, 7, 3, 0.45)';
+        ctx.lineWidth = 1.2;
+        const vanishX = W * 0.5;
+        const vanishY = floorY - H * 0.25;
+        for (let i = -8; i <= 8; i++) {
+          const bx = W * 0.5 + i * (W * 0.11);
+          const tx = vanishX + (bx - vanishX) * ((floorY - vanishY) / (H - vanishY));
+          ctx.beginPath();
+          ctx.moveTo(tx, floorY);
+          ctx.lineTo(bx, H);
+          ctx.stroke();
+        }
+        [0.06, 0.14, 0.24].forEach((off) => {
+          ctx.beginPath();
+          ctx.moveTo(0, floorY + H * off);
+          ctx.lineTo(W, floorY + H * off);
+          ctx.stroke();
+        });
 
         const rugX = (giftOpened && W >= 768) ? W * 0.30 : W * 0.5;
         ctx.fillStyle = 'rgba(135, 52, 36, 0.72)';
@@ -2171,21 +2232,35 @@
         const s = 1 + (pulse && openAmount === 0 ? Math.sin(globalTime * 3.8) * 0.035 : 0);
         ctx.scale(s, s);
 
-        const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 100);
+        // 3D contact shadow on the rug
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(4, 3, 56, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 105);
         aura.addColorStop(0, 'rgba(255, 200, 110, 0.58)');
         aura.addColorStop(1, 'rgba(255, 184, 77, 0)');
         ctx.fillStyle = aura;
-        ctx.beginPath(); ctx.arc(0, -10, 100, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -10, 105, 0, Math.PI * 2); ctx.fill();
 
         const bw = 98, bh = 74;
         const boxGrad = ctx.createLinearGradient(-bw / 2, -bh, bw / 2, 0);
-        boxGrad.addColorStop(0, '#c23b3b'); boxGrad.addColorStop(1, '#8b2020');
+        boxGrad.addColorStop(0, '#d14343');
+        boxGrad.addColorStop(0.55, '#a82929');
+        boxGrad.addColorStop(1, '#6e1414');
         ctx.fillStyle = boxGrad;
         ctx.strokeStyle = 'rgba(255, 224, 160, 0.8)';
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.roundRect(-bw / 2, -bh, bw, bh, 8); ctx.fill(); ctx.stroke();
 
-        ctx.fillStyle = '#f3c66b'; ctx.fillRect(-10, -bh, 20, bh);
+        // 3D ribbon with vertical highlight sheen
+        const ribGrad = ctx.createLinearGradient(-10, 0, 10, 0);
+        ribGrad.addColorStop(0, '#d49a35');
+        ribGrad.addColorStop(0.45, '#fde68a');
+        ribGrad.addColorStop(1, '#b87d24');
+        ctx.fillStyle = ribGrad;
+        ctx.fillRect(-10, -bh, 20, bh);
 
         ctx.save();
         ctx.translate(-bw / 2, -bh);
@@ -2332,16 +2407,28 @@
         ctx.restore();
       }
 
-      function drawPointCloudLayer(pts, progress, offsetX, offsetY, scaleFactor, twinkleSpeed = 3.2) {
+      function drawPointCloudLayer(pts, progress, offsetX, offsetY, scaleFactor, twinkleSpeed = 3.2, zBase = 0) {
         if (!pts || progress <= 0.01) return;
         const count = Math.floor(pts.length * Math.min(1, progress));
+        const rotY = pointer.x * 0.22 + Math.sin(globalTime * 0.85) * 0.06;
+        const rotX = -pointer.y * 0.14;
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
         for (let i = 0; i < count; i++) {
           const pt = pts[i];
+          const lz = zBase + Math.sin(pt.tw) * 10;
+          const x1 = pt.x * cosY - lz * sinY;
+          const z1 = pt.x * sinY + lz * cosY;
+          const y2 = (pt.y + 120) * cosX - z1 * sinX - 120;
+          const z2 = (pt.y + 120) * sinX + z1 * cosX;
+          const persp = 480 / (480 - z2);
+
           const tw = pt.tw ? (0.82 + 0.18 * Math.sin(globalTime * twinkleSpeed + pt.tw)) : 1;
           ctx.globalAlpha = pt.a * tw * Math.min(1, progress * 1.35);
           ctx.fillStyle = pt.c;
-          const sz = pt.s * scaleFactor;
-          ctx.fillRect(pt.x * scaleFactor + offsetX - sz * 0.5, pt.y * scaleFactor + offsetY - sz * 0.5, sz, sz);
+          const sz = pt.s * scaleFactor * persp;
+          ctx.fillRect(x1 * persp * scaleFactor + offsetX - sz * 0.5, y2 * persp * scaleFactor + offsetY - sz * 0.5, sz, sz);
         }
       }
 
@@ -2375,13 +2462,13 @@
         ctx.fill();
 
         // 1. Bundled emerald point-line stems
-        drawPointCloudLayer(bouquetCloud.stems, stemP, pxTilt * 0.15, pyTilt * 0.15, 1, 2.2);
+        drawPointCloudLayer(bouquetCloud.stems, stemP, pxTilt * 0.15, pyTilt * 0.15, 1, 2.2, -10);
 
         // 2. Back / Top Center-Right: Sunflower
-        drawPointCloudLayer(bouquetCloud.sunflower, backP, pxTilt * 0.35, pyTilt * 0.35, 1, 3.0);
+        drawPointCloudLayer(bouquetCloud.sunflower, backP, pxTilt * 0.35, pyTilt * 0.35, 1, 3.0, -34);
 
         // 3. Back / Top Left: Red Spider Lily + arching golden-tipped filaments
-        drawPointCloudLayer(bouquetCloud.spider, backP, pxTilt * 0.4, pyTilt * 0.4, 1, 3.4);
+        drawPointCloudLayer(bouquetCloud.spider, backP, pxTilt * 0.4, pyTilt * 0.4, 1, 3.4, -26);
         if (backP > 0.12) {
           const filP = easeOutCubic(Math.min(1, (backP - 0.12) / 0.88));
           ctx.save();
@@ -2414,10 +2501,10 @@
         }
 
         // 4. Mid Right: Blue-Violet Hydrangea
-        drawPointCloudLayer(bouquetCloud.hydrangea, midP, pxTilt * 0.65, pyTilt * 0.65, 1, 3.6);
+        drawPointCloudLayer(bouquetCloud.hydrangea, midP, pxTilt * 0.65, pyTilt * 0.65, 1, 3.6, 6);
 
         // 5. Center Focal Point: Magenta-Pink Stargazer Lily + 6 curving stamens
-        drawPointCloudLayer(bouquetCloud.lily, midP, pxTilt * 0.85, pyTilt * 0.85, 1, 3.5);
+        drawPointCloudLayer(bouquetCloud.lily, midP, pxTilt * 0.85, pyTilt * 0.85, 1, 3.5, 22);
         if (midP > 0.2) {
           const stP = easeOutCubic(Math.min(1, (midP - 0.2) / 0.8));
           ctx.save();
@@ -2449,10 +2536,10 @@
         }
 
         // 6. Front / Bottom Left: Deep Crimson Rose
-        drawPointCloudLayer(bouquetCloud.crimsonRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8);
+        drawPointCloudLayer(bouquetCloud.crimsonRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8, 38);
 
         // 7. Front / Bottom Right: Dusty Pink / Rose-Mauve Rose
-        drawPointCloudLayer(bouquetCloud.dustyRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8);
+        drawPointCloudLayer(bouquetCloud.dustyRose, frontP, pxTilt * 1.05, pyTilt * 1.05, 1, 3.8, 42);
 
         ctx.restore();
       }
