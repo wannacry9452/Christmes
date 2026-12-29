@@ -2457,15 +2457,14 @@
         });
 
         const rugX = (giftOpened && W >= 768) ? W * 0.30 : W * 0.5;
-        ctx.fillStyle = 'rgba(135, 52, 36, 0.72)';
-        ctx.strokeStyle = 'rgba(240, 200, 130, 0.5)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(rugX, floorY + 72, Math.min(W * 0.54, 440) * 0.5, 44, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
 
-        // Frosty Window
+        // Background Layer: Wall Art & Floating Bookshelf (softened contrast so center stays focal)
+        drawCabinWallArt(floorY);
+        if (W >= 820) {
+          drawWallBookshelf(W * 0.90, H * 0.28);
+        }
+
+        // Frosty Window + Evergreen Garland
         const winW = Math.min(W * 0.21, 190);
         const winH = Math.min(H * 0.33, 225);
         const winX = W * 0.05;
@@ -2485,19 +2484,39 @@
         ctx.moveTo(winX + winW / 2, winY); ctx.lineTo(winX + winW / 2, winY + winH);
         ctx.moveTo(winX, winY + winH / 2); ctx.lineTo(winX + winW, winY + winH / 2);
         ctx.stroke();
+        drawWindowGarland(winX, winY, winW);
 
-        // Indoor Christmas Tree
+        // Background Furniture Layer (Responsive: gently tucked on desktop, simplified on narrow mobile)
+        const fpW = Math.min(W * 0.30, 260);
+        const fpH = Math.min(H * 0.40, 285);
+        const fpX = (giftOpened && W >= 768) ? W * 0.76 : W * 0.68;
+        const fpY = floorY - fpH + 14;
+
+        if (W >= 768) {
+          const tableX = giftOpened ? W * 0.44 : W * 0.36;
+          drawFestiveHolidayTable(tableX, floorY + 8, Math.min(1, W / 1280));
+          drawCozyArmchairAndCocoa(fpX - fpW * 0.74, floorY + 14, Math.min(0.95, W / 1280));
+        }
+
+        // Foreground Rug (central focus zone)
+        ctx.fillStyle = 'rgba(135, 52, 36, 0.72)';
+        ctx.strokeStyle = 'rgba(240, 200, 130, 0.5)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(rugX, floorY + 72, Math.min(W * 0.54, 440) * 0.5, 44, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Indoor Christmas Tree + Decorative Under-Tree Gift Boxes
         const treeX = (giftOpened && W >= 768) ? W * 0.12 : W * 0.24;
         const treeH = Math.min(H * 0.44, 285);
         const treeW = Math.min(W * 0.19, 160);
         treeHitbox = { x: treeX, y: floorY + 18, w: treeW, h: treeH };
         drawDecoratedTree(treeX, floorY + 18, treeH, treeW);
+        drawTreeFloorGifts(treeX, floorY + 20, treeW);
 
-        // 3D Stone Fireplace & Mantlepiece
-        const fpW = Math.min(W * 0.30, 260);
-        const fpH = Math.min(H * 0.40, 285);
-        const fpX = (giftOpened && W >= 768) ? W * 0.76 : W * 0.68;
-        const fpY = floorY - fpH + 14;
+        // 3D Stone Fireplace & Mantlepiece + Hanging Wreath
+        drawFireplaceWreath(fpX, fpY - 48, Math.min(1, fpW / 240));
         fireplaceHitbox = { x: fpX, y: fpY + fpH * 0.5, w: fpW, h: fpH };
 
         // 3D side depth of chimney & fireplace
@@ -2640,6 +2659,388 @@
         drawToyTrain(floorY + 28, treeX);
 
         ctx.restore();
+      }
+
+      function drawCabinWallArt(floorY) {
+        const frames = W >= 768
+          ? [
+            { x: W * 0.34, y: H * 0.24, w: 54, h: 40, kind: 'pine' },
+            { x: W * 0.45, y: H * 0.20, w: 62, h: 46, kind: 'moon' },
+            { x: W * 0.56, y: H * 0.25, w: 48, h: 38, kind: 'wreath' }
+          ]
+          : [
+            { x: W * 0.42, y: H * 0.23, w: 48, h: 36, kind: 'moon' },
+            { x: W * 0.58, y: H * 0.25, w: 44, h: 34, kind: 'pine' }
+          ];
+
+        ctx.save();
+        ctx.globalAlpha = 0.84;
+        frames.forEach((f) => {
+          ctx.save();
+          ctx.translate(f.x, f.y);
+
+          // Cast shadow on cabin wall
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+          ctx.fillRect(-f.w / 2 + 4, -f.h / 2 + 5, f.w, f.h);
+
+          // 3D beveled wood + gold frame
+          const frG = ctx.createLinearGradient(-f.w / 2, -f.h / 2, f.w / 2, f.h / 2);
+          frG.addColorStop(0, '#8c5a32');
+          frG.addColorStop(0.5, '#5e381c');
+          frG.addColorStop(1, '#3b210e');
+          ctx.fillStyle = frG;
+          ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+          ctx.strokeStyle = 'rgba(245, 208, 130, 0.55)';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(-f.w / 2 + 2, -f.h / 2 + 2, f.w - 4, f.h - 4);
+
+          // Inner cream mat & dark winter canvas
+          const pw = f.w - 10, ph = f.h - 10;
+          ctx.fillStyle = '#0f1c36';
+          ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+
+          if (f.kind === 'pine') {
+            ctx.fillStyle = '#dbeafe';
+            ctx.fillRect(-pw / 2, ph * 0.12, pw, ph * 0.38);
+            ctx.fillStyle = '#1e5e46';
+            ctx.beginPath();
+            ctx.moveTo(0, -ph * 0.32);
+            ctx.lineTo(-9, ph * 0.18);
+            ctx.lineTo(9, ph * 0.18);
+            ctx.closePath();
+            ctx.fill();
+          } else if (f.kind === 'moon') {
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(-pw * 0.18, -ph * 0.16, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#1e3a5f';
+            ctx.beginPath();
+            ctx.moveTo(-pw / 2, ph / 2);
+            ctx.lineTo(-4, -2);
+            ctx.lineTo(8, ph * 0.16);
+            ctx.lineTo(pw * 0.32, -4);
+            ctx.lineTo(pw / 2, ph / 2);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 8, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(0, -8, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+
+      function drawWindowGarland(winX, winY, winW) {
+        ctx.save();
+        ctx.strokeStyle = '#165239';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(winX - 8, winY + 2);
+        ctx.quadraticCurveTo(winX + winW * 0.5, winY + 18, winX + winW + 8, winY + 2);
+        ctx.stroke();
+
+        const cols = ['#fde047', '#f87171', '#fef08a', '#38bdf8'];
+        for (let i = 0; i <= 6; i++) {
+          const t = i / 6;
+          const gx = (winX - 4) + (winW + 8) * t;
+          const gy = winY + 2 + Math.sin(t * Math.PI) * 10;
+          const tw = 0.65 + 0.35 * Math.sin(globalTime * 3.5 + i);
+          ctx.fillStyle = cols[i % cols.length];
+          ctx.shadowColor = cols[i % cols.length];
+          ctx.shadowBlur = 7 * tw;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawFireplaceWreath(x, y, scale = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath(); ctx.arc(3, 4, 24, 0, Math.PI * 2); ctx.fill();
+
+        const wrG = ctx.createRadialGradient(-4, -4, 6, 0, 0, 25);
+        wrG.addColorStop(0, '#2b7a53');
+        wrG.addColorStop(1, '#113c27');
+        ctx.strokeStyle = wrG;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Blinking ruby berries
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const bx = Math.cos(a) * 18;
+          const by = Math.sin(a) * 18;
+          const blink = 0.65 + 0.35 * Math.sin(globalTime * 3.6 + i);
+          ctx.fillStyle = i % 2 === 0 ? '#ef4444' : '#fde047';
+          ctx.shadowColor = i % 2 === 0 ? '#f87171' : '#fde047';
+          ctx.shadowBlur = 6 * blink;
+          ctx.beginPath(); ctx.arc(bx, by, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        // Red velvet bow at bottom of wreath
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(-10, 11); ctx.lineTo(-10, 21); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(10, 11); ctx.lineTo(10, 21); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-2, 18); ctx.lineTo(-7, 29); ctx.lineTo(-2, 27); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(2, 18); ctx.lineTo(7, 29); ctx.lineTo(2, 27); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(0, 16, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawWallBookshelf(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.globalAlpha = 0.85;
+
+        // Cast shadow & 3D wooden shelf
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(-46, 4, 96, 8);
+        const shG = ctx.createLinearGradient(0, -4, 0, 6);
+        shG.addColorStop(0, '#7c4928');
+        shG.addColorStop(1, '#3b2010');
+        ctx.fillStyle = shG;
+        ctx.fillRect(-48, -3, 96, 8);
+
+        // Warm-toned books with gold spine bands
+        const books = [
+          { dx: -40, w: 9, h: 28, c: '#991b1b' },
+          { dx: -30, w: 8, h: 24, c: '#166534' },
+          { dx: -21, w: 10, h: 30, c: '#b45309' },
+          { dx: -10, w: 8, h: 25, c: '#1e3a8a' }
+        ];
+        books.forEach((b) => {
+          ctx.fillStyle = b.c;
+          ctx.fillRect(b.dx, -3 - b.h, b.w, b.h);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(b.dx, -3 - b.h + 5, b.w, 2);
+        });
+
+        // Small framed photo on shelf
+        ctx.fillStyle = '#5e381c';
+        ctx.fillRect(6, -24, 16, 21);
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(9, -21, 10, 15);
+
+        // Tiny glowing candle on shelf
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(30, -16, 6, 13);
+        const flick = 0.85 + Math.sin(globalTime * 11) * 0.15;
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 10 * flick;
+        ctx.beginPath(); ctx.arc(33, -19, 2.6 * flick, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCozyArmchairAndCocoa(x, y, scale = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Soft floor shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath(); ctx.ellipse(10, 8, 62, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Plush 3D wingback armchair
+        const chairG = ctx.createRadialGradient(-10, -45, 8, 0, -35, 58);
+        chairG.addColorStop(0, '#991b1b');
+        chairG.addColorStop(0.65, '#6b1414');
+        chairG.addColorStop(1, '#3b0909');
+
+        // Wooden legs
+        ctx.fillStyle = '#3b2010';
+        ctx.fillRect(-30, -6, 6, 12);
+        ctx.fillRect(20, -6, 6, 12);
+
+        // High back & wings
+        ctx.fillStyle = chairG;
+        ctx.beginPath();
+        ctx.roundRect(-32, -82, 58, 62, [18, 18, 6, 6]);
+        ctx.fill();
+
+        // Seat cushion
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.roundRect(-34, -26, 64, 22, 8);
+        ctx.fill();
+
+        // Small golden throw pillow
+        ctx.save();
+        ctx.translate(-12, -38);
+        ctx.rotate(-0.18);
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.roundRect(-10, -10, 20, 20, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1; ctx.strokeRect(-7, -7, 14, 14);
+        ctx.restore();
+
+        // Armrests + folded plaid blanket draped over left armrest
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath();
+        ctx.roundRect(-38, -40, 14, 34, 6);
+        ctx.roundRect(18, -40, 14, 34, 6);
+        ctx.fill();
+
+        // Draped plaid blanket
+        ctx.fillStyle = '#14532d';
+        ctx.beginPath();
+        ctx.roundRect(-41, -41, 16, 28, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-41, -32); ctx.lineTo(-25, -32);
+        ctx.moveTo(-41, -24); ctx.lineTo(-25, -24);
+        ctx.moveTo(-33, -41); ctx.lineTo(-33, -13);
+        ctx.stroke();
+
+        // Small side stool + steaming mug of hot cocoa
+        const sx = 54;
+        ctx.fillStyle = '#4a2813';
+        ctx.fillRect(sx - 12, -24, 4, 28);
+        ctx.fillRect(sx + 8, -24, 4, 28);
+        ctx.fillStyle = '#78482c';
+        ctx.beginPath(); ctx.roundRect(sx - 18, -28, 36, 6, 3); ctx.fill();
+
+        // Cocoa mug
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(sx - 6, -39, 12, 11, 2); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx + 6, -34, 3.5, -1.5, 1.5); ctx.stroke();
+
+        // Animated rising steam wisps
+        for (let i = 0; i < 3; i++) {
+          const sp = (globalTime * 0.7 + i * 0.33) % 1;
+          const wy = -41 - sp * 20;
+          const wx = sx + Math.sin(globalTime * 3 + i * 2) * 3.5;
+          ctx.strokeStyle = `rgba(255, 248, 238, ${(1 - sp) * 0.55})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.quadraticCurveTo(wx + 3, wy - 4, wx - 1, wy - 8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawFestiveHolidayTable(x, y, scale = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Floor contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath(); ctx.ellipse(0, 6, 76, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 3D wooden legs
+        ctx.fillStyle = '#3b2010';
+        ctx.fillRect(-56, -42, 7, 46);
+        ctx.fillRect(49, -42, 7, 46);
+        ctx.fillStyle = '#29150a';
+        ctx.fillRect(-40, -40, 6, 40);
+        ctx.fillRect(34, -40, 6, 40);
+
+        // 3D Tabletop
+        const topG = ctx.createLinearGradient(0, -52, 0, -40);
+        topG.addColorStop(0, '#8c522d');
+        topG.addColorStop(1, '#4a2813');
+        ctx.fillStyle = topG;
+        ctx.beginPath(); ctx.roundRect(-68, -50, 136, 12, 4); ctx.fill();
+
+        // Crimson table runner with delicate gold trim
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(-26, -50, 52, 24);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-24, -49, 48, 22);
+
+        // Pair of brass taper candles with flickering radial glow
+        [-38, 38].forEach((cx, idx) => {
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(cx - 4, -54, 8, 4);
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(cx - 2.2, -70, 4.4, 16);
+          const flick = 0.88 + Math.sin(globalTime * 11 + idx * 2) * 0.12;
+          const cg = ctx.createRadialGradient(cx, -74, 1, cx, -74, 24 * flick);
+          cg.addColorStop(0, 'rgba(255, 225, 130, 0.72)');
+          cg.addColorStop(1, 'rgba(255, 165, 60, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath(); ctx.arc(cx, -74, 24 * flick, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath(); ctx.ellipse(cx, -74, 2, 4 * flick, 0, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Plate of gingerbread cookies
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.ellipse(-10, -51, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+        [-15, -10, -5].forEach((kx, i) => {
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath(); ctx.arc(kx, -53 - (i % 2) * 1.5, 3.2, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Mini bowl of bright mandarins/oranges
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(16, -54, 10, 0, Math.PI); ctx.fill();
+        [{ dx: 12, dy: -55 }, { dx: 19, dy: -55 }, { dx: 15, dy: -59 }].forEach((m) => {
+          const mg = ctx.createRadialGradient(m.dx - 1, m.dy - 1, 0.5, m.dx, m.dy, 4);
+          mg.addColorStop(0, '#fdba74');
+          mg.addColorStop(1, '#ea580c');
+          ctx.fillStyle = mg;
+          ctx.beginPath(); ctx.arc(m.dx, m.dy, 4, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Mini poinsettia / evergreen sprig accent
+        ctx.fillStyle = '#166534';
+        ctx.beginPath(); ctx.ellipse(0, -51, 6, 2.5, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.arc(0, -53, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(0, -53, 1.1, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawTreeFloorGifts(treeX, baseY, treeW) {
+        const boxes = [
+          { dx: -treeW * 0.24, dy: 4, w: 22, h: 17, c: '#2563eb', rib: '#fde047' },
+          { dx: treeW * 0.24, dy: 5, w: 26, h: 19, c: '#dc2626', rib: '#f8fafc' }
+        ];
+        boxes.forEach((b) => {
+          const bx = treeX + b.dx;
+          const by = baseY + b.dy;
+          ctx.save();
+          ctx.fillStyle = 'rgba(0,0,0,0.34)';
+          ctx.beginPath(); ctx.ellipse(bx + 2, by + 2, b.w * 0.6, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = b.c;
+          ctx.fillRect(bx - b.w / 2, by - b.h, b.w, b.h);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(bx + b.w / 2 - 4, by - b.h, 4, b.h);
+          ctx.fillStyle = b.rib;
+          ctx.fillRect(bx - 2, by - b.h, 4, b.h);
+          ctx.fillRect(bx - b.w / 2, by - b.h * 0.55, b.w, 3);
+          ctx.restore();
+        });
       }
 
       function drawToyDrum(x, y) {
