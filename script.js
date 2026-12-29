@@ -357,6 +357,15 @@
             setTimeout(() => this.playChime(freq, 0.055, 1.3), i * 55);
           });
         },
+        playTreeMagicRise() {
+          if (!this.enabled || !this.ctx) return;
+          const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98, 1975.53, 2093.0];
+          notes.forEach((freq, i) => {
+            setTimeout(() => {
+              if (this.enabled) this.playChime(freq, 0.048, 2.2);
+            }, i * 195);
+          });
+        },
         playTrainWhistle() {
           if (!this.enabled || !this.ctx) return;
           const now = this.ctx.currentTime;
@@ -478,6 +487,9 @@
       let bouquetPollen = [];
       let santaShoutPlayed = false;
       let finaleFireworksPlayed = false;
+      let treeMagicSoundPlayed = false;
+      let treeStarBurstPlayed = false;
+      let scene6TreeHitbox = { x: 0, y: 0, r: 0 };
 
       const ui = {
         scene1: document.getElementById('scene1Overlay'),
@@ -538,6 +550,8 @@
           skyLanterns = [];
           santaShoutPlayed = false;
           finaleFireworksPlayed = false;
+          treeMagicSoundPlayed = false;
+          treeStarBurstPlayed = false;
           stardust = [];
           burstParticles = [];
           fireworkParticles = [];
@@ -564,6 +578,8 @@
           lanternTapCount = 0;
           santaShoutPlayed = false;
           finaleFireworksPlayed = false;
+          treeMagicSoundPlayed = false;
+          treeStarBurstPlayed = false;
           AudioEngine.playSwoosh();
         }
         updateUIForScene(scene);
@@ -1238,6 +1254,285 @@
 
         drawSingleSnowGlobe(snowGlobeLeft, leftX, globeY, gScale, progress, leftGlobeShake);
         drawSingleSnowGlobe(snowGlobeRight, rightX, globeY, gScale, progress, rightGlobeShake);
+      }
+
+      // =========================================================================
+      // 4c. 3D POINT-CLOUD CHRISTMAS TREE (Scene 6 Finale Hero)
+      // =========================================================================
+      let scene6Tree = null;
+
+      function initScene6ParticleTree() {
+        let seed = 20261231;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        const trunk = [];
+        for (let i = 0; i < 95; i++) {
+          const hNorm = -0.10 + rand() * 0.14; // below tree base up into bottom bough
+          const ang = rand() * Math.PI * 2;
+          const rNorm = 0.04 + rand() * 0.07;
+          const cols = ['#92400e', '#b45309', '#d97706'];
+          trunk.push({
+            hNorm,
+            rNorm,
+            ang,
+            s: 1.4 + rand() * 0.9,
+            c: cols[i % cols.length],
+            a: 0.85,
+            tw: rand() * 6.28
+          });
+        }
+
+        // Conical spiral particles (~1,150 dots) + spiral connecting rib points
+        const branches = [];
+        const spiralLinePts = [];
+        const turns = 7.5;
+        const leafCols = ['#2dd4bf', '#34d399', '#10b981', '#10b981', '#f0f9ff', '#fde68a'];
+
+        // Primary luminous spiral ribbon
+        const ribbonSteps = 220;
+        for (let i = 0; i < ribbonSteps; i++) {
+          const hNorm = i / (ribbonSteps - 1);
+          const ang = hNorm * turns * Math.PI * 2;
+          const rNorm = Math.max(0.02, (1 - hNorm) * 0.96);
+          spiralLinePts.push({ hNorm, ang, rNorm });
+        }
+
+        // Dense evergreen + frosted + gold stardust particles around spiral & cones
+        for (let i = 0; i < 1150; i++) {
+          const hNorm = Math.pow(rand(), 0.92); // slightly denser at lower/mid boughs
+          const baseAng = hNorm * turns * Math.PI * 2 + (rand() - 0.5) * 1.45;
+          const tierWave = 0.86 + 0.14 * Math.sin(hNorm * turns * Math.PI * 2);
+          const rNorm = Math.max(0.015, (1 - hNorm) * tierWave * (0.55 + rand() * 0.50));
+          const c = leafCols[Math.floor(rand() * leafCols.length)];
+          const isFrostOrGold = c === '#f0f9ff' || c === '#fde68a';
+          branches.push({
+            hNorm,
+            ang: baseAng,
+            rNorm,
+            s: isFrostOrGold ? (1.45 + rand() * 1.1) : (1.25 + rand() * 1.05),
+            c,
+            a: isFrostOrGold ? 0.95 : (0.76 + rand() * 0.22),
+            tw: rand() * 6.28
+          });
+        }
+
+        // Festive ornaments/baubles + fairy light nodes
+        const ornaments = [];
+        const orbCols = ['#ff4d6d', '#ffd166', '#38bdf8', '#c084fc'];
+        for (let i = 0; i < 54; i++) {
+          const hNorm = 0.06 + (i / 54) * 0.88;
+          const ang = hNorm * turns * Math.PI * 2 + (i % 2 === 0 ? 0.35 : -0.35);
+          const rNorm = Math.max(0.06, (1 - hNorm) * 0.97);
+          ornaments.push({
+            hNorm,
+            ang,
+            rNorm,
+            c: orbCols[i % orbCols.length],
+            size: 2.8 + (i % 3) * 0.85,
+            popDelay: i / 54,
+            tw: rand() * 6.28
+          });
+        }
+
+        scene6Tree = { trunk, branches, spiralLinePts, ornaments };
+      }
+
+      function drawScene6ParticleTree(dt) {
+        if (!scene6Tree || sceneTime < 0.35) return;
+
+        const isDesktop = W >= 768;
+        const baseX = isDesktop ? W * 0.22 : W * 0.25;
+        const baseY = isDesktop ? H * 0.88 : H * 0.85;
+        const treeH = isDesktop ? H * 0.62 : H * 0.42;
+        const baseR = isDesktop ? Math.min(W * 0.135, H * 0.21) : Math.min(W * 0.20, H * 0.16);
+
+        scene6TreeHitbox = { x: baseX, y: baseY - treeH * 0.5, r: Math.max(baseR * 1.15, 70) };
+
+        // Synced 3-Stage Build-Up Timings
+        // Stage 1 (0.4s -> 2.6s): Bottom-to-top spiral assembly + Magic sound
+        if (!treeMagicSoundPlayed && sceneTime >= 0.4) {
+          treeMagicSoundPlayed = true;
+          AudioEngine.playTreeMagicRise();
+        }
+        const buildRaw = Math.max(0, Math.min(1, (sceneTime - 0.4) / 2.2));
+        const heightProgress = easeInOutCubic(buildRaw);
+
+        // Stage 2 (2.6s -> 3.8s): Ornaments & garlands pop in
+        const ornamentProgress = Math.max(0, Math.min(1, (sceneTime - 2.6) / 1.2));
+
+        // Stage 3 (3.6s+): Golden 5-pointed star bursts at apex
+        const starRaw = Math.max(0, Math.min(1, (sceneTime - 3.6) / 0.7));
+        const starProgress = easeOutCubic(starRaw);
+
+        const topX = baseX + pointer.x * 6;
+        const topY = baseY - treeH + pointer.y * 4;
+        if (!treeStarBurstPlayed && sceneTime >= 3.6) {
+          treeStarBurstPlayed = true;
+          spawnPointerSparkle(topX, topY, true);
+          spawnStardust(topX, topY, 16, 'gold');
+          AudioEngine.playCrystalChime();
+        }
+
+        const rotY = globalTime * 0.36 + pointer.x * 0.32;
+        const rotX = -0.06 + pointer.y * 0.10;
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+        const project = (hNorm, ang, rNorm) => {
+          const r = rNorm * baseR;
+          const a = ang + rotY;
+          const lx = Math.cos(a) * r;
+          const lz = Math.sin(a) * r;
+          const ly = -hNorm * treeH;
+
+          const y2 = ly * cosX - lz * sinX;
+          const z2 = ly * sinX + lz * cosX;
+          const persp = 540 / (540 - z2);
+          const depthRatio = Math.max(0, Math.min(1, (z2 + baseR) / (2 * baseR)));
+          return {
+            x: lx * persp,
+            y: y2 * persp,
+            persp,
+            depthBright: 0.42 + 0.58 * depthRatio
+          };
+        };
+
+        ctx.save();
+        ctx.translate(baseX + pointer.x * 6, baseY + pointer.y * 4);
+
+        // Soft glowing emerald/gold aura beneath tree
+        if (heightProgress > 0.05) {
+          const aura = ctx.createRadialGradient(0, -treeH * 0.35, 10, 0, -treeH * 0.35, treeH * 0.65);
+          aura.addColorStop(0, `rgba(45, 212, 191, ${0.14 * heightProgress})`);
+          aura.addColorStop(0.55, `rgba(253, 230, 138, ${0.06 * heightProgress})`);
+          aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, -treeH * 0.35, treeH * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 1. Trunk particles
+        const trunkVis = Math.min(1, heightProgress * 4);
+        if (trunkVis > 0.01) {
+          scene6Tree.trunk.forEach((pt) => {
+            const p = project(pt.hNorm, pt.ang, pt.rNorm);
+            ctx.globalAlpha = pt.a * p.depthBright * trunkVis;
+            ctx.fillStyle = pt.c;
+            const sz = pt.s * p.persp;
+            ctx.fillRect(p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
+          });
+        }
+
+        // 2. Delicate connecting spiral garland line
+        if (heightProgress > 0.02) {
+          ctx.strokeStyle = 'rgba(167, 243, 208, 0.26)';
+          ctx.lineWidth = 1.05;
+          ctx.beginPath();
+          let started = false;
+          scene6Tree.spiralLinePts.forEach((sp) => {
+            if (sp.hNorm > heightProgress) return;
+            const p = project(sp.hNorm, sp.ang, sp.rNorm);
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+        }
+
+        // 3. Evergreen, snow-white & gold branch point-cloud
+        const branchPts = scene6Tree.branches;
+        for (let i = 0; i < branchPts.length; i++) {
+          const pt = branchPts[i];
+          if (pt.hNorm > heightProgress) continue;
+          const p = project(pt.hNorm, pt.ang, pt.rNorm);
+          const edgeBoost = (heightProgress - pt.hNorm < 0.08 && buildRaw < 1) ? 1.35 : 1;
+          const tw = 0.78 + 0.22 * Math.sin(globalTime * 3.4 + pt.tw);
+          ctx.globalAlpha = Math.min(1, pt.a * tw * p.depthBright * edgeBoost);
+          ctx.fillStyle = pt.c;
+          const sz = pt.s * p.persp * (edgeBoost > 1 ? 1.25 : 1);
+          ctx.fillRect(p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
+        }
+
+        // Sweeping glowing construction ring at the build-up edge during Stage 1
+        if (buildRaw > 0.02 && buildRaw < 0.99) {
+          const ringR = Math.max(4, (1 - heightProgress) * baseR * 0.98);
+          const ringY = -heightProgress * treeH;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(253, 230, 138, 0.85)';
+          ctx.shadowColor = '#fde68a';
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, ringY, ringR, ringR * 0.24, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. Stage 2: Ornaments/Baubles popping in across the branches
+        if (ornamentProgress > 0.01) {
+          scene6Tree.ornaments.forEach((orb) => {
+            const localP = Math.max(0, Math.min(1, (ornamentProgress - orb.popDelay * 0.75) / 0.25));
+            if (localP <= 0.01) return;
+            const pop = easeOutCubic(localP);
+            const p = project(orb.hNorm, orb.ang, orb.rNorm);
+            const tw = 0.75 + 0.25 * Math.sin(globalTime * 4.2 + orb.tw);
+            const r = orb.size * p.persp * pop;
+
+            ctx.save();
+            ctx.globalAlpha = p.depthBright * tw * pop;
+            ctx.fillStyle = orb.c;
+            ctx.shadowColor = orb.c;
+            ctx.shadowBlur = 10 * p.depthBright;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            // Specular highlight dot
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+
+        // 5. Stage 3: Glowing 5-Pointed Golden Star at the Apex
+        if (starProgress > 0.01) {
+          const apex = project(1.02, 0, 0);
+          const pulse = 1 + Math.sin(globalTime * 3.8) * 0.08;
+          const starR = (isDesktop ? 18 : 13) * starProgress * pulse;
+
+          ctx.save();
+          ctx.translate(apex.x, apex.y);
+
+          const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, starR * 2.8);
+          halo.addColorStop(0, 'rgba(255, 245, 204, 0.92)');
+          halo.addColorStop(0.4, 'rgba(255, 215, 0, 0.38)');
+          halo.addColorStop(1, 'rgba(255, 215, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, starR * 2.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(Math.sin(globalTime * 1.4) * 0.08);
+          ctx.fillStyle = '#fff5cc';
+          ctx.shadowColor = '#ffd700';
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          for (let k = 0; k < 10; k++) {
+            const r = k % 2 === 0 ? starR : starR * 0.42;
+            const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
+            if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
       }
 
       // =========================================================================
@@ -3183,10 +3478,11 @@
           drawNightSky(0);
           drawAurora(1.05, 0);
           updateAndDrawShootingStars(dt, true);
-          // Moon strictly upper-left so it never overlaps the right-aligned greeting text
-          drawMoon(W * 0.19, H * 0.25, moonR * 0.74, 1.0);
+          // Moon repositioned upper-center-left so tree, moon & greeting text never overlap
+          drawMoon(W * 0.42, H * 0.19, moonR * 0.68, 1.0);
           updateAndDrawSkyLanterns(dt);
           drawSnow(dt, 0.95);
+          drawScene6ParticleTree(dt);
 
           // Santa flies right-to-left toward the moon and exits off the left edge
           const p = Math.min(sceneTime / 8.2, 1);
@@ -3637,6 +3933,12 @@
           }
         }
         if (scene === 6) {
+          if (Math.hypot(e.clientX - scene6TreeHitbox.x, e.clientY - scene6TreeHitbox.y) < scene6TreeHitbox.r) {
+            AudioEngine.playTreeMagicRise();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            spawnStardust(scene6TreeHitbox.x, scene6TreeHitbox.y, 12, 'gold');
+            return;
+          }
           lanternTapCount++;
           spawnSkyLantern(e.clientX, e.clientY);
           AudioEngine.playCrystalChime();
@@ -3667,6 +3969,7 @@
 
       resizeCanvas();
       initPointCloudSnowGlobes();
+      initScene6ParticleTree();
       updateUIForScene(1);
 
       window.addEventListener('load', () => {
