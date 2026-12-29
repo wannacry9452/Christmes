@@ -18,6 +18,15 @@
 <body>
   <canvas id="sceneCanvas"></canvas>
 
+  <button id="snapshotBtn" type="button" aria-label="Зураг хадгалах" title="Зураг хадгалах"
+    class="ui-layer ui-hidden fixed top-4 right-17 z-50 flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/55 border border-amber-200/35 text-amber-100 hover:bg-slate-800/75 hover:border-amber-200/65 backdrop-blur-md transition-all cursor-pointer shadow-lg"
+    style="right: 4.25rem;">
+    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+      <circle cx="12" cy="13" r="4"></circle>
+    </svg>
+  </button>
+
   <button id="audioToggle" type="button" aria-label="Хөгжим асаах эсвэл унтраах"
     class="fixed top-4 right-4 z-50 flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/55 border border-amber-200/35 text-amber-100 hover:bg-slate-800/75 hover:border-amber-200/65 backdrop-blur-md transition-all cursor-pointer shadow-lg">
     <svg id="iconSoundOn" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -41,6 +50,12 @@
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
     <span class="dot w-1.5 h-1.5 rounded-full bg-white/30 transition-all duration-500"></span>
+  </div>
+
+  <div id="clickReminder"
+    class="fixed top-12 left-5 z-40 pointer-events-none select-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/45 border border-amber-200/20 text-[11px] sm:text-xs font-light tracking-wide text-amber-100/80 backdrop-blur-md shadow-md">
+    <span aria-hidden="true">✨</span>
+    <span>Clicking on everything will be more interesting</span>
   </div>
 
   <div id="scene1Overlay"

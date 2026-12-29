@@ -185,3 +185,12 @@
       animation: waxGlow 3.2s ease-in-out infinite;
       pointer-events: none;
     }
+
+    @keyframes reminderFloat {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 0.96; }
+    }
+
+    #clickReminder {
+      animation: reminderFloat 3.6s ease-in-out infinite;
+    }

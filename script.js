@@ -79,6 +79,12 @@
           pointer.targetY = (e.touches[0].clientY / H - 0.5) * 2;
         }
       }, { passive: true });
+      window.addEventListener('deviceorientation', (e) => {
+        if (e.gamma !== null && e.beta !== null) {
+          pointer.targetX = Math.max(-1, Math.min(1, e.gamma / 28));
+          pointer.targetY = Math.max(-1, Math.min(1, (e.beta - 38) / 28));
+        }
+      });
 
       // =========================================================================
       // 2. WEB AUDIO API (Music Box, Sleigh Bells, Swoosh) + WEB SPEECH API
@@ -351,6 +357,38 @@
             setTimeout(() => this.playChime(freq, 0.055, 1.3), i * 55);
           });
         },
+        playTrainWhistle() {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [659.25, 830.61].forEach((freq) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.06, now + 0.05);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.45);
+          });
+        },
+        playDrumTap() {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(165, now);
+          osc.frequency.exponentialRampToValueAtTime(58, now + 0.14);
+          g.gain.setValueAtTime(0.16, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        },
         crackleTimer: null,
         startFireplaceCrackle() {
           if (this.crackleTimer || !this.enabled || !this.ctx) return;
@@ -410,10 +448,24 @@
 
       let giftHitbox = { x: 0, y: 0, r: 95 };
       let treeHitbox = { x: 0, y: 0, w: 0, h: 0 };
+      let teddyHitbox = { x: 0, y: 0, r: 44 };
+      let fireplaceHitbox = { x: 0, y: 0, w: 0, h: 0 };
+      let trainHitbox = { x: 0, y: 0, r: 42 };
+      let rockingHorseHitbox = { x: 0, y: 0, r: 36 };
+      let drumHitbox = { x: 0, y: 0, r: 28 };
+      let topHitbox = { x: 0, y: 0, r: 24 };
       let leftGlobeHitbox = { x: 0, y: 0, r: 0 };
       let rightGlobeHitbox = { x: 0, y: 0, r: 0 };
       let leftGlobeShake = 0;
       let rightGlobeShake = 0;
+      let teddyHop = 0;
+      let fireStoke = 0;
+      let trainBoost = 0;
+      let horseRockBoost = 0;
+      let drumBounce = 0;
+      let topSpinBoost = 0;
+      let floatingHearts = [];
+      let swipeStart = null;
       let treeCascadeMode = false;
       let skyLanterns = [];
       let lanternTapCount = 0;
@@ -433,6 +485,7 @@
         scene5Letter: document.getElementById('scene5Letter'),
         scene5BouquetNext: document.getElementById('scene5BouquetNext'),
         scene6: document.getElementById('scene6Overlay'),
+        snapshotBtn: document.getElementById('snapshotBtn'),
         dots: Array.from(document.querySelectorAll('#progressDots .dot'))
       };
 
@@ -448,6 +501,10 @@
         ui.scene5Letter.className = `ui-layer ${s === 5 && giftOpened && giftPopProgress > 0.35 && !bouquetRevealed ? 'ui-visible' : 'ui-hidden'} fixed inset-0 z-30 flex items-end md:items-center justify-center md:justify-end p-4 sm:p-8 md:pr-10 lg:pr-16 pointer-events-none`;
         ui.scene5BouquetNext.className = `ui-layer ${s === 5 && bouquetRevealed && bouquetProgress >= 0.88 ? 'ui-visible' : 'ui-hidden'} fixed inset-x-0 bottom-8 sm:bottom-12 z-30 flex justify-center px-4 pointer-events-none`;
         ui.scene6.className = `ui-layer ${s === 6 && sceneTime > 0.7 ? 'ui-visible' : 'ui-hidden'} fixed inset-0 z-30 flex flex-col justify-between p-8 sm:p-14 md:p-16 pointer-events-none`;
+        if (ui.snapshotBtn) {
+          const showSnap = (s === 5 && bouquetRevealed && bouquetProgress >= 0.7) || (s === 6 && sceneTime > 0.7);
+          ui.snapshotBtn.className = `ui-layer ${showSnap ? 'ui-visible' : 'ui-hidden'} fixed top-4 z-50 flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/55 border border-amber-200/35 text-amber-100 hover:bg-slate-800/75 hover:border-amber-200/65 backdrop-blur-md transition-all cursor-pointer shadow-lg`;
+        }
 
         ui.dots.forEach((dot, idx) => {
           if (idx + 1 === s) {
@@ -1538,55 +1595,71 @@
         ctx.translate(x, y);
         ctx.scale(facingRight ? scale : -scale, scale);
 
-        ctx.strokeStyle = silhouette ? 'rgba(255, 224, 160, 0.55)' : '#f4c868';
+        // Glowing golden reins
+        ctx.strokeStyle = silhouette ? 'rgba(255, 224, 160, 0.55)' : 'rgba(248, 210, 110, 0.85)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(-16, -6);
         ctx.quadraticCurveTo(38, -1, 128, -9);
         ctx.stroke();
 
+        // 3D-Shaded Reindeer Team
         [38, 80, 122].forEach((rx, idx) => {
           const bounce = Math.sin(globalTime * 7.5 + idx * 1.1) * 4.2;
           ctx.save();
           ctx.translate(rx, -6 + bounce);
-          const bodyCol = silhouette ? '#071128' : (idx === 1 ? '#8c5b36' : '#a06a42');
-          const darkCol = silhouette ? '#071128' : '#56331c';
           const legSwing = Math.sin(globalTime * 10 + idx * 1.3) * 5;
+
+          const bodyGrad = silhouette
+            ? '#071128'
+            : (() => {
+              const g = ctx.createRadialGradient(-2, -3, 2, 0, 1, 14);
+              g.addColorStop(0, idx === 1 ? '#b87b4b' : '#c88958');
+              g.addColorStop(0.65, idx === 1 ? '#7d4c2a' : '#8c5832');
+              g.addColorStop(1, '#472814');
+              return g;
+            })();
+          const darkCol = silhouette ? '#071128' : '#4a2915';
 
           ctx.strokeStyle = darkCol;
           ctx.lineWidth = 2.6;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(-8, 4); ctx.lineTo(-14 - legSwing, 15);
-          ctx.moveTo(6, 4);  ctx.lineTo(12 + legSwing, 15);
+          ctx.moveTo(6, 4); ctx.lineTo(12 + legSwing, 15);
           ctx.stroke();
 
-          ctx.fillStyle = bodyCol;
+          // 3D shaded body
+          ctx.fillStyle = bodyGrad;
           ctx.beginPath();
-          ctx.ellipse(0, 0, 13, 6.8, -0.08, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, 13.5, 7.2, -0.08, 0, Math.PI * 2);
           ctx.fill();
 
           if (silhouette) {
-            ctx.strokeStyle = 'rgba(255, 232, 180, 0.38)';
+            ctx.strokeStyle = 'rgba(255, 232, 180, 0.42)';
             ctx.lineWidth = 1;
             ctx.stroke();
           } else {
+            // Harness + tiny gold bell
             ctx.strokeStyle = '#c83232';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.moveTo(-2, -6); ctx.lineTo(3, 6);
             ctx.stroke();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.arc(4, 2, 1.8, 0, Math.PI * 2); ctx.fill();
           }
 
-          ctx.strokeStyle = bodyCol;
-          ctx.lineWidth = 5.2;
+          ctx.strokeStyle = silhouette ? '#071128' : '#9c6238';
+          ctx.lineWidth = 5.4;
           ctx.beginPath();
           ctx.moveTo(8, -2); ctx.lineTo(15, -11);
           ctx.stroke();
 
-          ctx.fillStyle = bodyCol;
+          // 3D head
+          ctx.fillStyle = bodyGrad;
           ctx.beginPath();
-          ctx.ellipse(19, -11, 6.5, 4.2, -0.15, 0, Math.PI * 2);
+          ctx.ellipse(19, -11, 6.8, 4.4, -0.15, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.strokeStyle = darkCol;
@@ -1601,55 +1674,85 @@
             const blinkOn = rudolphBlink ? Math.sin(globalTime * 15) > -0.2 : Math.sin(globalTime * 5) > 0;
             ctx.save();
             ctx.shadowColor = '#ff2a2a';
-            ctx.shadowBlur = blinkOn ? 20 : 8;
-            ctx.fillStyle = blinkOn ? '#ff3b3b' : '#ff8c8c';
+            ctx.shadowBlur = blinkOn ? 22 : 9;
+            const noseG = ctx.createRadialGradient(24, -12, 0.5, 25, -11, blinkOn ? 4.2 : 3);
+            noseG.addColorStop(0, '#fff5f5');
+            noseG.addColorStop(0.5, blinkOn ? '#ff3b3b' : '#ff8c8c');
+            noseG.addColorStop(1, '#991b1b');
+            ctx.fillStyle = noseG;
             ctx.beginPath();
-            ctx.arc(25, -11, blinkOn ? 3.8 : 2.6, 0, Math.PI * 2);
+            ctx.arc(25, -11, blinkOn ? 4.0 : 2.8, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
           ctx.restore();
         });
 
+        // 3D-Shaded Sleigh & Santa
         ctx.save();
         ctx.translate(-42, 0);
+
+        // Curved 3D gold runners with highlight
         ctx.strokeStyle = silhouette ? 'rgba(255, 224, 160, 0.5)' : '#f2c15a';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(-28, 15); ctx.lineTo(20, 15);
         ctx.quadraticCurveTo(32, 15, 30, 3);
         ctx.quadraticCurveTo(28, -2, 24, 1);
         ctx.stroke();
 
-        ctx.fillStyle = silhouette ? '#071128' : '#8b4513';
+        // Gift sack & 3D presents in back of sleigh
+        ctx.fillStyle = silhouette ? '#071128' : '#78350f';
         ctx.beginPath();
-        ctx.arc(-14, -10, 11, 0, Math.PI * 2);
+        ctx.arc(-14, -10, 11.5, 0, Math.PI * 2);
         ctx.fill();
         if (!silhouette) {
           ctx.fillStyle = '#e04f4f'; ctx.fillRect(-19, -22, 8, 8);
+          ctx.fillStyle = '#991b1b'; ctx.fillRect(-11, -22, 3, 8);
           ctx.fillStyle = '#2e8b57'; ctx.fillRect(-11, -24, 8, 10);
+          ctx.fillStyle = '#fbbf24'; ctx.fillRect(-16, -22, 2, 8);
         }
 
-        ctx.fillStyle = silhouette ? '#071128' : '#c92a2a';
+        // Santa 3D torso
+        if (silhouette) {
+          ctx.fillStyle = '#071128';
+        } else {
+          const coatG = ctx.createRadialGradient(0, -9, 2, 2, -6, 12);
+          coatG.addColorStop(0, '#ef4444');
+          coatG.addColorStop(0.65, '#b91c1c');
+          coatG.addColorStop(1, '#6b0f0f');
+          ctx.fillStyle = coatG;
+        }
         ctx.beginPath();
-        ctx.ellipse(2, -6, 9, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(2, -6, 9.5, 10.5, 0, 0, Math.PI * 2);
         ctx.fill();
         if (!silhouette) {
           ctx.fillStyle = '#1e1e1e'; ctx.fillRect(-6, -5, 16, 3);
-          ctx.fillStyle = '#ffd966'; ctx.fillRect(1, -6, 4, 5);
+          ctx.fillStyle = '#fde047'; ctx.fillRect(1, -6, 4, 5);
         }
 
-        ctx.fillStyle = silhouette ? '#071128' : '#ffd5b8';
+        // Santa 3D head & fluffy beard
+        if (silhouette) {
+          ctx.fillStyle = '#071128';
+        } else {
+          const faceG = ctx.createRadialGradient(2, -18, 1, 3, -17, 6);
+          faceG.addColorStop(0, '#ffe4cf');
+          faceG.addColorStop(1, '#e8ae88');
+          ctx.fillStyle = faceG;
+        }
         ctx.beginPath();
-        ctx.arc(3, -17, 5.5, 0, Math.PI * 2);
+        ctx.arc(3, -17, 5.8, 0, Math.PI * 2);
         ctx.fill();
         if (!silhouette) {
           ctx.fillStyle = '#fff9f2';
           ctx.beginPath();
-          ctx.arc(5, -13, 4.5, 0, Math.PI);
+          ctx.arc(5, -13, 4.8, 0, Math.PI);
           ctx.fill();
+          ctx.fillStyle = '#f87171';
+          ctx.beginPath(); ctx.arc(6.5, -16.5, 1.3, 0, Math.PI * 2); ctx.fill();
         }
 
+        // Hat
         ctx.fillStyle = silhouette ? '#071128' : '#c92a2a';
         ctx.beginPath();
         ctx.moveTo(-3, -20); ctx.lineTo(-11, -26); ctx.lineTo(8, -20);
@@ -1657,12 +1760,21 @@
         ctx.fill();
         if (!silhouette) {
           ctx.fillStyle = '#fff';
-          ctx.fillRect(-3.5, -21.5, 12, 3);
-          ctx.beginPath(); ctx.arc(-11, -26, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-3.5, -21.5, 12.5, 3.2, 1.5); ctx.fill();
+          ctx.beginPath(); ctx.arc(-11, -26, 2.7, 0, Math.PI * 2); ctx.fill();
         }
 
-        ctx.fillStyle = silhouette ? '#071128' : '#8a1c1c';
-        ctx.strokeStyle = silhouette ? 'rgba(255, 224, 160, 0.55)' : '#f2c15a';
+        // 3D shaded sleigh hull
+        if (silhouette) {
+          ctx.fillStyle = '#071128';
+        } else {
+          const hullG = ctx.createLinearGradient(-24, -10, 22, 8);
+          hullG.addColorStop(0, '#b91c1c');
+          hullG.addColorStop(0.55, '#8a1c1c');
+          hullG.addColorStop(1, '#4a0c0c');
+          ctx.fillStyle = hullG;
+        }
+        ctx.strokeStyle = silhouette ? 'rgba(255, 224, 160, 0.55)' : '#fde047';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(-24, 7); ctx.lineTo(20, 7); ctx.lineTo(24, -6);
@@ -1701,50 +1813,97 @@
 
       function drawDecoratedTree(x, y, h, w) {
         ctx.save();
-        ctx.fillStyle = '#4e2e1a';
-        ctx.fillRect(x - w * 0.12, y - 10, w * 0.24, 12);
+        // 3D contact shadow under tree
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, w * 0.42, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-        for (let i = 0; i < 3; i++) {
-          const tw = w * (1 - i * 0.22);
-          const ty = y - 8 - i * (h * 0.27);
-          const th = h * 0.44;
-          ctx.fillStyle = i % 2 === 0 ? '#1b4d3e' : '#215e4a';
+        // 3D cylindrical wooden trunk
+        const trunkG = ctx.createLinearGradient(x - w * 0.12, 0, x + w * 0.12, 0);
+        trunkG.addColorStop(0, '#361d10');
+        trunkG.addColorStop(0.4, '#6b3e22');
+        trunkG.addColorStop(1, '#261309');
+        ctx.fillStyle = trunkG;
+        ctx.fillRect(x - w * 0.12, y - 12, w * 0.24, 15);
+
+        // 4 Volumetric 3D conical pine tiers with curved undersides & garlands
+        for (let i = 0; i < 4; i++) {
+          const tw = w * (1.02 - i * 0.2);
+          const ty = y - 8 - i * (h * 0.22);
+          const th = h * 0.36;
+
+          // Under-tier shadow
+          ctx.fillStyle = 'rgba(5, 22, 16, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(x, ty + 2, tw * 0.46, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const boughG = ctx.createRadialGradient(x - tw * 0.18, ty - th * 0.45, 4, x, ty - th * 0.2, tw * 0.65);
+          boughG.addColorStop(0, '#2e7d5b');
+          boughG.addColorStop(0.55, '#19543e');
+          boughG.addColorStop(1, '#0b2b20');
+          ctx.fillStyle = boughG;
+
           ctx.beginPath();
           ctx.moveTo(x, ty - th);
-          ctx.lineTo(x - tw / 2, ty);
-          ctx.lineTo(x + tw / 2, ty);
+          ctx.quadraticCurveTo(x - tw * 0.28, ty - th * 0.35, x - tw / 2, ty);
+          ctx.quadraticCurveTo(x, ty + 8, x + tw / 2, ty);
+          ctx.quadraticCurveTo(x + tw * 0.28, ty - th * 0.35, x, ty - th);
           ctx.closePath();
           ctx.fill();
 
-          ctx.strokeStyle = 'rgba(220, 245, 255, 0.68)';
-          ctx.lineWidth = 1.6;
+          // Draped 3D gold tinsel garland
+          ctx.strokeStyle = 'rgba(255, 222, 130, 0.72)';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(x - tw * 0.46, ty - 2);
-          ctx.quadraticCurveTo(x, ty + 3, x + tw * 0.46, ty - 2);
+          ctx.moveTo(x - tw * 0.42, ty - 4);
+          ctx.quadraticCurveTo(x, ty + 5, x + tw * 0.42, ty - 4);
           ctx.stroke();
         }
 
+        // Glossy 3D spherical baubles with specular shine spots
         const colors = ['#ff5252', '#ffd740', '#40c4ff', '#69f0ae', '#ff80ab'];
-        for (let j = 0; j < 9; j++) {
-          const ratio = (j + 1) / 10;
-          const ly = y - 12 - ratio * (h * 0.72);
-          const lx = x + Math.sin(j * 2.4) * (1 - ratio * 0.72) * w * 0.42;
+        for (let j = 0; j < 11; j++) {
+          const ratio = (j + 1) / 12;
+          const ly = y - 14 - ratio * (h * 0.74);
+          const lx = x + Math.sin(j * 2.4) * (1 - ratio * 0.72) * w * 0.40;
           const wave = treeCascadeMode
-            ? Math.max(0.15, Math.sin(globalTime * 7.5 - j * 0.75))
+            ? Math.max(0.18, Math.sin(globalTime * 7.5 - j * 0.75))
             : (0.65 + 0.35 * Math.sin(globalTime * 3.5 + j));
-          ctx.fillStyle = colors[j % colors.length];
+          const rad = treeCascadeMode ? (2.8 + wave * 1.4) : 3.2;
+
+          ctx.save();
           ctx.shadowColor = colors[j % colors.length];
-          ctx.shadowBlur = (treeCascadeMode ? 15 : 8) * wave;
+          ctx.shadowBlur = (treeCascadeMode ? 16 : 9) * wave;
+          const orbG = ctx.createRadialGradient(lx - rad * 0.35, ly - rad * 0.35, 0.3, lx, ly, rad);
+          orbG.addColorStop(0, '#ffffff');
+          orbG.addColorStop(0.45, colors[j % colors.length]);
+          orbG.addColorStop(1, '#1e1b4b');
+          ctx.fillStyle = orbG;
           ctx.beginPath();
-          ctx.arc(lx, ly, treeCascadeMode ? (2.0 + wave * 1.4) : 2.2, 0, Math.PI * 2);
+          ctx.arc(lx, ly, rad, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
+
+        // Radiant 3D Golden Star topper
+        const starY = y - h * 0.98;
+        ctx.save();
+        ctx.translate(x, starY);
         ctx.shadowColor = '#ffe082';
-        ctx.shadowBlur = 14;
-        ctx.fillStyle = '#ffe57f';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(x, y - h * 0.96, 4, 0, Math.PI * 2);
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 7.5 : 3.2;
+          const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
         ctx.fill();
+        ctx.restore();
         ctx.restore();
       }
 
@@ -1785,6 +1944,21 @@
         ctx.save();
         ctx.translate(0, yOffset);
 
+        // Distant 3D atmospheric snowy mountain ridge
+        ctx.fillStyle = 'rgba(14, 28, 60, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(0, H * 0.78);
+        ctx.lineTo(W * 0.14, H * 0.62);
+        ctx.lineTo(W * 0.32, H * 0.72);
+        ctx.lineTo(W * 0.52, H * 0.59);
+        ctx.lineTo(W * 0.74, H * 0.71);
+        ctx.lineTo(W * 0.90, H * 0.61);
+        ctx.lineTo(W, H * 0.74);
+        ctx.lineTo(W, H);
+        ctx.lineTo(0, H);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.beginPath();
         ctx.moveTo(0, H * 0.79);
         ctx.quadraticCurveTo(W * 0.25, H * 0.72, W * 0.5, H * 0.78);
@@ -1793,7 +1967,7 @@
         ctx.lineTo(0, H + 60);
         ctx.closePath();
         const hillGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
-        hillGrad.addColorStop(0, '#162c54');
+        hillGrad.addColorStop(0, '#1a3461');
         hillGrad.addColorStop(1, '#070f24');
         ctx.fillStyle = hillGrad;
         ctx.fill();
@@ -1823,22 +1997,42 @@
           ctx.save();
           const left = c.x - c.w / 2;
           const top = c.y - c.h;
-          const glow = ctx.createRadialGradient(c.x, c.y - c.h * 0.35, 10, c.x, c.y - c.h * 0.35, c.w * 1.2);
-          glow.addColorStop(0, 'rgba(255, 184, 77, 0.38)');
+          const sideW = c.w * 0.34;
+          const sideLift = c.h * 0.14;
+
+          const glow = ctx.createRadialGradient(c.x, c.y - c.h * 0.35, 10, c.x, c.y - c.h * 0.35, c.w * 1.3);
+          glow.addColorStop(0, 'rgba(255, 184, 77, 0.42)');
           glow.addColorStop(1, 'rgba(255, 184, 77, 0)');
           ctx.fillStyle = glow;
-          ctx.beginPath(); ctx.arc(c.x, c.y - c.h * 0.35, c.w * 1.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(c.x, c.y - c.h * 0.35, c.w * 1.3, 0, Math.PI * 2); ctx.fill();
 
+          // 3D front wall
           ctx.fillStyle = c.wall;
           ctx.strokeStyle = c.trim;
           ctx.lineWidth = 1.1;
           ctx.fillRect(left, top, c.w, c.h);
           ctx.strokeRect(left, top, c.w, c.h);
 
+          // 3D angled shaded right side wall
+          ctx.fillStyle = 'rgba(15, 10, 12, 0.42)';
+          ctx.beginPath();
+          ctx.moveTo(left + c.w, top);
+          ctx.lineTo(left + c.w + sideW, top - sideLift);
+          ctx.lineTo(left + c.w + sideW, top + c.h - sideLift);
+          ctx.lineTo(left + c.w, top + c.h);
+          ctx.closePath();
+          ctx.fillStyle = c.wall;
+          ctx.fill();
+          ctx.fillStyle = 'rgba(6, 8, 18, 0.38)';
+          ctx.fill();
+
+          // 3D chimney + rising smoke
           const chX = left + c.w * 0.72;
-          const chY = top - c.h * 0.54;
+          const chY = top - c.h * 0.56;
           ctx.fillStyle = '#5c3c31';
-          ctx.fillRect(chX, chY, c.w * 0.14, c.h * 0.42);
+          ctx.fillRect(chX, chY, c.w * 0.14, c.h * 0.44);
+          ctx.fillStyle = '#3d251d';
+          ctx.fillRect(chX + c.w * 0.14, chY - 2, c.w * 0.06, c.h * 0.44);
           for (let s = 0; s < 4; s++) {
             const off = (globalTime * 20 + s * 13) % 48;
             ctx.fillStyle = `rgba(225, 240, 255, ${0.42 * (1 - off / 48)})`;
@@ -1847,9 +2041,22 @@
             ctx.fill();
           }
 
+          // 3D roof side slope
+          const peakX = c.x;
+          const peakY = top - c.h * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(peakX, peakY);
+          ctx.lineTo(peakX + sideW, peakY - sideLift);
+          ctx.lineTo(left + c.w + sideW + 8, top - sideLift + 3);
+          ctx.lineTo(left + c.w + 10, top + 3);
+          ctx.closePath();
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+
+          // 3D roof front gable
           ctx.beginPath();
           ctx.moveTo(left - 12, top + 3);
-          ctx.lineTo(c.x, top - c.h * 0.58);
+          ctx.lineTo(peakX, peakY);
           ctx.lineTo(left + c.w + 12, top + 3);
           ctx.closePath();
           ctx.fillStyle = c.roof;
@@ -1858,7 +2065,7 @@
           ctx.lineWidth = 4.2;
           ctx.beginPath();
           ctx.moveTo(left - 12, top + 3);
-          ctx.lineTo(c.x, top - c.h * 0.58);
+          ctx.lineTo(peakX, peakY);
           ctx.lineTo(left + c.w + 12, top + 3);
           ctx.stroke();
 
@@ -1991,15 +2198,51 @@
         treeHitbox = { x: treeX, y: floorY + 18, w: treeW, h: treeH };
         drawDecoratedTree(treeX, floorY + 18, treeH, treeW);
 
-        // Fireplace & Stockings
+        // 3D Stone Fireplace & Mantlepiece
         const fpW = Math.min(W * 0.30, 260);
         const fpH = Math.min(H * 0.40, 285);
         const fpX = (giftOpened && W >= 768) ? W * 0.76 : W * 0.68;
         const fpY = floorY - fpH + 14;
-        ctx.fillStyle = '#3c312b';
+        fireplaceHitbox = { x: fpX, y: fpY + fpH * 0.5, w: fpW, h: fpH };
+
+        // 3D side depth of chimney & fireplace
+        ctx.fillStyle = '#241d19';
+        ctx.beginPath();
+        ctx.moveTo(fpX + fpW / 2, fpY);
+        ctx.lineTo(fpX + fpW / 2 + 16, fpY + 8);
+        ctx.lineTo(fpX + fpW / 2 + 16, fpY + fpH);
+        ctx.lineTo(fpX + fpW / 2, fpY + fpH);
+        ctx.closePath();
+        ctx.fill();
+
+        const fpGrad = ctx.createLinearGradient(fpX - fpW / 2, fpY, fpX + fpW / 2, fpY + fpH);
+        fpGrad.addColorStop(0, '#4b3e37');
+        fpGrad.addColorStop(1, '#2b221e');
+        ctx.fillStyle = fpGrad;
         ctx.fillRect(fpX - fpW / 2, fpY, fpW, fpH);
-        ctx.fillStyle = '#5a3520';
-        ctx.fillRect(fpX - fpW * 0.58, fpY - 12, fpW * 1.16, 18);
+
+        // Individual 3D stone courses
+        ctx.strokeStyle = 'rgba(20, 12, 10, 0.42)';
+        ctx.lineWidth = 1.1;
+        for (let row = 0; row < 6; row++) {
+          const sy = fpY + 14 + row * (fpH * 0.15);
+          ctx.beginPath();
+          ctx.moveTo(fpX - fpW / 2, sy);
+          ctx.lineTo(fpX + fpW / 2, sy);
+          ctx.stroke();
+        }
+
+        // 3D wooden mantle shelf with cast shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillRect(fpX - fpW * 0.55, fpY + 6, fpW * 1.12, 8);
+        const mantleG = ctx.createLinearGradient(0, fpY - 14, 0, fpY + 6);
+        mantleG.addColorStop(0, '#78482c');
+        mantleG.addColorStop(0.5, '#5a3520');
+        mantleG.addColorStop(1, '#3b2011');
+        ctx.fillStyle = mantleG;
+        ctx.beginPath();
+        ctx.roundRect(fpX - fpW * 0.58, fpY - 14, fpW * 1.16, 20, 3);
+        ctx.fill();
 
         ctx.strokeStyle = '#1f5e3e'; ctx.lineWidth = 9; ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2024,19 +2267,32 @@
 
         const hearthW = fpW * 0.62;
         const hearthH = fpH * 0.52;
-        ctx.fillStyle = '#150c08';
+        const hearthTop = fpY + fpH - hearthH;
+        const hearthG = ctx.createLinearGradient(fpX, hearthTop, fpX, fpY + fpH);
+        hearthG.addColorStop(0, '#0c0604');
+        hearthG.addColorStop(1, '#261209');
+        ctx.fillStyle = hearthG;
         ctx.beginPath();
-        ctx.roundRect(fpX - hearthW / 2, fpY + fpH - hearthH, hearthW, hearthH, [24, 24, 0, 0]);
+        ctx.roundRect(fpX - hearthW / 2, hearthTop, hearthW, hearthH, [24, 24, 0, 0]);
         ctx.fill();
 
-        const flicker = 0.92 + Math.sin(globalTime * 11) * 0.08;
-        const fireGlow = ctx.createRadialGradient(fpX, fpY + fpH - 35, 10, fpX, fpY + fpH - 35, 240 * flicker);
-        fireGlow.addColorStop(0, 'rgba(255, 165, 65, 0.58)');
-        fireGlow.addColorStop(0.5, 'rgba(255, 110, 35, 0.2)');
+        // 3D glowing firewood logs inside hearth
+        ctx.fillStyle = '#3b2113';
+        ctx.beginPath();
+        ctx.roundRect(fpX - 28, fpY + fpH - 16, 56, 9, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ff6b1a';
+        ctx.fillRect(fpX - 18, fpY + fpH - 11, 36, 2.5);
+
+        const stokeMult = 1 + fireStoke * 0.55;
+        const flicker = (0.92 + Math.sin(globalTime * 11) * 0.08) * stokeMult;
+        const fireGlow = ctx.createRadialGradient(fpX, fpY + fpH - 35, 10, fpX, fpY + fpH - 35, 250 * flicker);
+        fireGlow.addColorStop(0, `rgba(255, 175, 75, ${Math.min(0.85, 0.58 + fireStoke * 0.25)})`);
+        fireGlow.addColorStop(0.5, 'rgba(255, 110, 35, 0.22)');
         fireGlow.addColorStop(1, 'rgba(255, 110, 35, 0)');
         ctx.fillStyle = fireGlow;
         ctx.beginPath();
-        ctx.arc(fpX, fpY + fpH - 35, 240 * flicker, 0, Math.PI * 2);
+        ctx.arc(fpX, fpY + fpH - 35, 250 * flicker, 0, Math.PI * 2);
         ctx.fill();
 
         ['#ff5722', '#ff9800', '#ffe082'].forEach((col, i) => {
@@ -2053,14 +2309,15 @@
         });
 
         // Rising warm fireplace embers
-        for (let i = 0; i < 9; i++) {
-          const phase = (globalTime * (0.42 + (i % 3) * 0.14) + i * 0.37) % 1;
-          const ex = fpX + Math.sin(globalTime * 2.4 + i * 1.9) * (hearthW * 0.24);
-          const ey = (fpY + fpH - 22) - phase * (hearthH * 0.85);
-          const eAlpha = Math.sin(phase * Math.PI) * 0.85;
+        const emberCount = fireStoke > 0.1 ? 16 : 9;
+        for (let i = 0; i < emberCount; i++) {
+          const phase = (globalTime * (0.42 + (i % 3) * 0.14 + fireStoke * 0.3) + i * 0.37) % 1;
+          const ex = fpX + Math.sin(globalTime * 2.4 + i * 1.9) * (hearthW * 0.26);
+          const ey = (fpY + fpH - 22) - phase * (hearthH * 0.92);
+          const eAlpha = Math.sin(phase * Math.PI) * 0.9;
           ctx.fillStyle = i % 2 === 0 ? `rgba(255, 168, 60, ${eAlpha})` : `rgba(255, 224, 130, ${eAlpha})`;
           ctx.beginPath();
-          ctx.arc(ex, ey, 1.4 + (1 - phase) * 1.5, 0, Math.PI * 2);
+          ctx.arc(ex, ey, 1.4 + (1 - phase) * 1.6, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -2068,9 +2325,149 @@
         drawNutcracker(fpX - fpW * 0.56, floorY + 12, 0.9, 0);
         drawNutcracker(fpX + fpW * 0.56, floorY + 12, 0.9, Math.PI);
 
-        // Little toy train gliding along the front floor under the tree
-        drawToyTrain(floorY + 26, treeX);
+        // Additional 3D Christmas Toys in the cabin
+        const drumX = treeX - treeW * 0.54;
+        const drumY = floorY + 18;
+        drumHitbox = { x: drumX, y: drumY - 12, r: 28 };
+        drawToyDrum(drumX, drumY);
 
+        const horseX = (giftOpened && W >= 768) ? W * 0.52 : W * 0.87;
+        const horseY = floorY + 34;
+        rockingHorseHitbox = { x: horseX, y: horseY - 24, r: 36 };
+        drawRockingHorse(horseX, horseY);
+
+        const topX = rugX + Math.min(W * 0.22, 175);
+        const topY = floorY + 86;
+        topHitbox = { x: topX, y: topY - 12, r: 24 };
+        drawSpinningTop(topX, topY);
+
+        // Little 3D toy train gliding along the front floor under the tree
+        drawToyTrain(floorY + 28, treeX);
+
+        ctx.restore();
+      }
+
+      function drawToyDrum(x, y) {
+        const bounce = drumBounce > 0 ? Math.abs(Math.sin(globalTime * 28)) * drumBounce * 6 : 0;
+        ctx.save();
+        ctx.translate(x, y - bounce);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath(); ctx.ellipse(0, 4 + bounce, 18, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+        const cylG = ctx.createLinearGradient(-15, 0, 15, 0);
+        cylG.addColorStop(0, '#991b1b');
+        cylG.addColorStop(0.45, '#ef4444');
+        cylG.addColorStop(1, '#5c0f14');
+        ctx.fillStyle = cylG;
+        ctx.fillRect(-15, -24, 30, 24);
+
+        // Gold rims + top drumhead
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.ellipse(0, 0, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath(); ctx.ellipse(0, -24, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.stroke();
+
+        // Zig-zag cord lacing
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-13, -21); ctx.lineTo(-6, -3); ctx.lineTo(0, -21); ctx.lineTo(6, -3); ctx.lineTo(13, -21);
+        ctx.stroke();
+
+        // Drumsticks
+        ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-12, -31); ctx.lineTo(4, -23); ctx.moveTo(12, -31); ctx.lineTo(-4, -23); ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath(); ctx.arc(4, -23, 2, 0, Math.PI * 2); ctx.arc(-4, -23, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawRockingHorse(x, y) {
+        const rockAmp = 0.09 + horseRockBoost * 0.22;
+        const rockAngle = Math.sin(globalTime * (2.6 + horseRockBoost * 6)) * rockAmp;
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath(); ctx.ellipse(0, 5, 32, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.rotate(rockAngle);
+        // Curved wooden rockers
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-28, -2);
+        ctx.quadraticCurveTo(0, 8, 28, -2);
+        ctx.stroke();
+
+        // Legs
+        ctx.strokeStyle = '#b45309'; ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-14, -14); ctx.lineTo(-18, 2);
+        ctx.moveTo(14, -14); ctx.lineTo(18, 2);
+        ctx.stroke();
+
+        // 3D shaded horse body
+        const horseG = ctx.createRadialGradient(-4, -22, 3, 0, -18, 22);
+        horseG.addColorStop(0, '#f5d0a9');
+        horseG.addColorStop(0.65, '#c27c44');
+        horseG.addColorStop(1, '#783f1a');
+        ctx.fillStyle = horseG;
+        ctx.beginPath();
+        ctx.ellipse(0, -18, 19, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Red saddle
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.ellipse(-1, -24, 8, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Neck & head
+        ctx.fillStyle = horseG;
+        ctx.beginPath();
+        ctx.moveTo(10, -21); ctx.lineTo(20, -37); ctx.lineTo(28, -32); ctx.lineTo(25, -26); ctx.lineTo(16, -15);
+        ctx.closePath();
+        ctx.fill();
+        // Mane & tail
+        ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-19, -18); ctx.quadraticCurveTo(-26, -12, -24, -4); ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.arc(21, -33, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSpinningTop(x, y) {
+        const spinSpeed = 4 + topSpinBoost * 18;
+        const wobble = Math.sin(globalTime * spinSpeed) * (0.08 + topSpinBoost * 0.14);
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath(); ctx.ellipse(0, 2, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.rotate(wobble);
+        // 3D conical body
+        const topG = ctx.createLinearGradient(-13, -16, 13, -16);
+        topG.addColorStop(0, '#1d4ed8');
+        topG.addColorStop(0.45, '#60a5fa');
+        topG.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = topG;
+        ctx.beginPath();
+        ctx.moveTo(-13, -16); ctx.lineTo(13, -16); ctx.lineTo(0, 1); ctx.closePath();
+        ctx.fill();
+
+        // Spinning gold stripe
+        const stripeX = Math.sin(globalTime * spinSpeed) * 9;
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(stripeX, -16); ctx.lineTo(0, 0); ctx.stroke();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.ellipse(0, -16, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-2, -23, 4, 7);
         ctx.restore();
       }
 
@@ -2153,11 +2550,13 @@
 
       function drawToyTrain(trackY, centerX) {
         const span = Math.min(W * 0.24, 175);
-        const raw = (globalTime * 0.22) % 2;
+        const speedMult = 0.22 + trainBoost * 0.45;
+        const raw = (globalTime * speedMult) % 2;
         const dir = raw < 1 ? 1 : -1;
         const progress = raw < 1 ? raw : 2 - raw;
         const eased = easeInOutCubic(progress);
         const tx = centerX - span * 0.5 + span * eased;
+        trainHitbox = { x: tx, y: trackY - 10, r: 42 };
 
         ctx.save();
         ctx.translate(tx, trackY);
@@ -2173,18 +2572,22 @@
         ctx.scale(dir, 1);
 
         // Puffing chimney smoke / tiny stars
-        for (let i = 0; i < 4; i++) {
-          const sp = (globalTime * 1.6 + i * 0.25) % 1;
-          const sx = 12 - sp * 22;
-          const sy = -22 - sp * 20;
-          ctx.fillStyle = `rgba(255, 248, 232, ${(1 - sp) * 0.65})`;
+        const puffCount = trainBoost > 0.1 ? 7 : 4;
+        for (let i = 0; i < puffCount; i++) {
+          const sp = (globalTime * (1.6 + trainBoost * 2.2) + i * (1 / puffCount)) % 1;
+          const sx = 12 - sp * 24;
+          const sy = -22 - sp * 22;
+          ctx.fillStyle = `rgba(255, 248, 232, ${(1 - sp) * 0.72})`;
           ctx.beginPath();
-          ctx.arc(sx, sy, 2 + sp * 3.5, 0, Math.PI * 2);
+          ctx.arc(sx, sy, 2 + sp * 3.8, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Trailing gift carriage
-        ctx.fillStyle = '#15803d';
+        // Trailing gift carriage (3D shaded)
+        const carG = ctx.createLinearGradient(-36, -13, -36, 0);
+        carG.addColorStop(0, '#22c55e');
+        carG.addColorStop(1, '#14532d');
+        ctx.fillStyle = carG;
         ctx.beginPath();
         ctx.roundRect(-36, -13, 22, 13, 2);
         ctx.fill();
@@ -2195,8 +2598,12 @@
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(-10, -4); ctx.stroke();
 
-        // Locomotive body
-        ctx.fillStyle = '#dc2626';
+        // 3D Shaded Locomotive boiler
+        const boilerG = ctx.createLinearGradient(-10, -16, -10, 0);
+        boilerG.addColorStop(0, '#ef4444');
+        boilerG.addColorStop(0.45, '#dc2626');
+        boilerG.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = boilerG;
         ctx.beginPath();
         ctx.roundRect(-10, -16, 26, 16, 3);
         ctx.fill();
@@ -2233,28 +2640,49 @@
         ctx.scale(s, s);
 
         // 3D contact shadow on the rug
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
         ctx.beginPath();
-        ctx.ellipse(4, 3, 56, 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(10, 4, 64, 14, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 105);
+        const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 110);
         aura.addColorStop(0, 'rgba(255, 200, 110, 0.58)');
         aura.addColorStop(1, 'rgba(255, 184, 77, 0)');
         ctx.fillStyle = aura;
-        ctx.beginPath(); ctx.arc(0, -10, 105, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -10, 110, 0, Math.PI * 2); ctx.fill();
 
-        const bw = 98, bh = 74;
+        const bw = 96, bh = 72, depthX = 20, depthY = 12;
+
+        // 3D angled right side face
+        ctx.fillStyle = '#681414';
+        ctx.beginPath();
+        ctx.moveTo(bw / 2, -bh);
+        ctx.lineTo(bw / 2 + depthX, -bh - depthY);
+        ctx.lineTo(bw / 2 + depthX, -depthY);
+        ctx.lineTo(bw / 2, 0);
+        ctx.closePath();
+        ctx.fill();
+        // Side ribbon
+        ctx.fillStyle = '#b4781f';
+        ctx.beginPath();
+        ctx.moveTo(bw / 2, -bh * 0.5 - 6);
+        ctx.lineTo(bw / 2 + depthX, -bh * 0.5 - depthY - 6);
+        ctx.lineTo(bw / 2 + depthX, -bh * 0.5 - depthY + 6);
+        ctx.lineTo(bw / 2, -bh * 0.5 + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D front face
         const boxGrad = ctx.createLinearGradient(-bw / 2, -bh, bw / 2, 0);
-        boxGrad.addColorStop(0, '#d14343');
-        boxGrad.addColorStop(0.55, '#a82929');
-        boxGrad.addColorStop(1, '#6e1414');
+        boxGrad.addColorStop(0, '#d64545');
+        boxGrad.addColorStop(0.55, '#ad2929');
+        boxGrad.addColorStop(1, '#7a1919');
         ctx.fillStyle = boxGrad;
         ctx.strokeStyle = 'rgba(255, 224, 160, 0.8)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.roundRect(-bw / 2, -bh, bw, bh, 8); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.roundRect(-bw / 2, -bh, bw, bh, [4, 2, 4, 6]); ctx.fill(); ctx.stroke();
 
-        // 3D ribbon with vertical highlight sheen
+        // 3D front ribbon with metallic sheen
         const ribGrad = ctx.createLinearGradient(-10, 0, 10, 0);
         ribGrad.addColorStop(0, '#d49a35');
         ribGrad.addColorStop(0.45, '#fde68a');
@@ -2262,19 +2690,43 @@
         ctx.fillStyle = ribGrad;
         ctx.fillRect(-10, -bh, 20, bh);
 
+        // 3D Lid (front + top bevel + right side)
         ctx.save();
         ctx.translate(-bw / 2, -bh);
         ctx.rotate(-openAmount * 1.45);
         ctx.translate(bw / 2, -openAmount * 36);
+
+        // Lid top surface
+        ctx.fillStyle = '#e85d5d';
+        ctx.beginPath();
+        ctx.moveTo(-bw / 2 - 5, -18);
+        ctx.lineTo(-bw / 2 - 5 + depthX, -18 - depthY);
+        ctx.lineTo(bw / 2 + 5 + depthX, -18 - depthY);
+        ctx.lineTo(bw / 2 + 5, -18);
+        ctx.closePath();
+        ctx.fill();
+        // Lid right side
+        ctx.fillStyle = '#781818';
+        ctx.beginPath();
+        ctx.moveTo(bw / 2 + 5, -18);
+        ctx.lineTo(bw / 2 + 5 + depthX, -18 - depthY);
+        ctx.lineTo(bw / 2 + 5 + depthX, 4 - depthY);
+        ctx.lineTo(bw / 2 + 5, 4);
+        ctx.closePath();
+        ctx.fill();
+        // Lid front
         ctx.fillStyle = '#d64545';
         ctx.strokeStyle = 'rgba(255, 224, 160, 0.85)';
-        ctx.beginPath(); ctx.roundRect(-bw / 2 - 5, -18, bw + 10, 22, 6); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-bw / 2 - 5, -18, bw + 10, 22, 4); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#f3c66b'; ctx.fillRect(-11, -18, 22, 22);
-        ctx.strokeStyle = '#ffd985'; ctx.lineWidth = 4;
+        // 3D Bow loops
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 4.2;
         ctx.beginPath();
-        ctx.ellipse(-16, -24, 14, 8, -0.35, 0, Math.PI * 2);
-        ctx.ellipse(16, -24, 14, 8, 0.35, 0, Math.PI * 2);
+        ctx.ellipse(-12, -25, 14, 8, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(18, -25, 14, 8, 0.35, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(3, -24, 5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         ctx.restore();
       }
@@ -2282,68 +2734,77 @@
       function drawTeddyBear(x, y, progress) {
         if (progress <= 0.05) return;
         const ease = easeOutCubic(progress);
-        // Sit comfortably on the rug in open space beside the gift box
         const restOffsetX = W >= 768 ? -145 : -118;
-        const hopY = Math.sin(ease * Math.PI) * 58;
+        const hopY = Math.sin(ease * Math.PI) * 58 + Math.abs(Math.sin(globalTime * 14)) * teddyHop * 26;
         const bx = x + restOffsetX * ease;
         const by = y - 22 - hopY;
+        teddyHitbox = { x: bx, y: by, r: 46 };
 
         ctx.save();
         ctx.translate(bx, by);
         ctx.scale(ease * 0.94, ease * 0.94);
-        ctx.rotate(Math.sin(globalTime * 2) * 0.035);
+        ctx.rotate(Math.sin(globalTime * 2) * 0.035 + Math.sin(globalTime * 14) * teddyHop * 0.14);
 
-        // Soft warm contact shadow on the rug
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        // 3D contact shadow on the rug
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
         ctx.beginPath();
-        ctx.ellipse(0, 42, 30, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 42 + Math.abs(Math.sin(globalTime * 14)) * teddyHop * 26, 32, 8.5, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const fur = '#c89262', furLight = '#e8c49e';
-        // Cute sitting legs facing forward
-        ctx.fillStyle = fur;
-        ctx.beginPath();
-        ctx.ellipse(-18, 34, 13, 10, 0.25, 0, Math.PI * 2);
-        ctx.ellipse(18, 34, 13, 10, -0.25, 0, Math.PI * 2);
-        ctx.fill();
+        const furGrad = (cx, cy, r) => {
+          const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+          g.addColorStop(0, '#ecc39b');
+          g.addColorStop(0.55, '#c89262');
+          g.addColorStop(1, '#7c4e2a');
+          return g;
+        };
+        const furLight = '#f0d2b0';
+
+        // 3D plush sitting legs
+        ctx.fillStyle = furGrad(-18, 34, 14);
+        ctx.beginPath(); ctx.ellipse(-18, 34, 13, 10, 0.25, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = furGrad(18, 34, 14);
+        ctx.beginPath(); ctx.ellipse(18, 34, 13, 10, -0.25, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = furLight;
         ctx.beginPath();
         ctx.ellipse(-19, 34, 7, 5, 0.25, 0, Math.PI * 2);
         ctx.ellipse(19, 34, 7, 5, -0.25, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = fur;
-        ctx.beginPath(); ctx.arc(-21, -25, 11, 0, Math.PI * 2); ctx.arc(21, -25, 11, 0, Math.PI * 2); ctx.fill();
+        // 3D ears
+        ctx.fillStyle = furGrad(-21, -25, 11);
+        ctx.beginPath(); ctx.arc(-21, -25, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = furGrad(21, -25, 11);
+        ctx.beginPath(); ctx.arc(21, -25, 11, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = furLight;
         ctx.beginPath(); ctx.arc(-21, -25, 6, 0, Math.PI * 2); ctx.arc(21, -25, 6, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = fur;
+        // 3D torso + plush tummy
+        ctx.fillStyle = furGrad(0, 24, 26);
         ctx.beginPath(); ctx.ellipse(0, 24, 25, 23, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = furLight;
         ctx.beginPath(); ctx.ellipse(0, 26, 14, 14, 0, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = fur;
+        // 3D head + snout
+        ctx.fillStyle = furGrad(0, -6, 27);
         ctx.beginPath(); ctx.arc(0, -6, 26, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = furLight;
         ctx.beginPath(); ctx.ellipse(0, 2, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
 
         // Rosy cheeks
-        ctx.fillStyle = 'rgba(255, 130, 150, 0.45)';
+        ctx.fillStyle = 'rgba(255, 130, 150, 0.48)';
         ctx.beginPath();
         ctx.ellipse(-13.5, 1, 4.8, 3.2, 0, 0, Math.PI * 2);
         ctx.ellipse(13.5, 1, 4.8, 3.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Glossy black eyes with tiny white highlights
+        // Glossy 3D black eyes with dual catchlights
         [-8.5, 8.5].forEach((ex) => {
           ctx.fillStyle = '#140c08';
-          ctx.beginPath();
-          ctx.arc(ex, -10, 3.4, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(ex, -10, 3.6, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(ex - 1.1, -11.2, 1.15, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(ex - 1.1, -11.3, 1.25, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex + 1.0, -9.0, 0.6, 0, Math.PI * 2); ctx.fill();
         });
 
         ctx.fillStyle = '#24160e';
@@ -2351,19 +2812,18 @@
         ctx.strokeStyle = '#3b2417'; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.arc(0, 3, 4.5, 0.2, Math.PI - 0.2); ctx.stroke();
 
-        // Cute red bow tie
-        ctx.fillStyle = '#d64545';
+        // 3D bow tie
+        ctx.fillStyle = '#b91c1c';
         ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(-10, 9); ctx.lineTo(-10, 19); ctx.closePath(); ctx.fill();
         ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(10, 9); ctx.lineTo(10, 19); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#ff6b6b';
-        ctx.beginPath(); ctx.arc(0, 14, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath(); ctx.arc(0, 14, 3.2, 0, Math.PI * 2); ctx.fill();
 
-        // Waving arms
-        ctx.fillStyle = fur;
-        ctx.beginPath();
-        ctx.ellipse(-26, 20, 9, 13, 0.45, 0, Math.PI * 2);
-        ctx.ellipse(26, 20, 9, 13, -0.45, 0, Math.PI * 2);
-        ctx.fill();
+        // 3D waving arms
+        ctx.fillStyle = furGrad(-26, 20, 13);
+        ctx.beginPath(); ctx.ellipse(-26, 20, 9, 13, 0.45 + teddyHop * 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = furGrad(26, 20, 13);
+        ctx.beginPath(); ctx.ellipse(26, 20, 9, 13, -0.45 - teddyHop * 0.4, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
 
@@ -2553,6 +3013,12 @@
         globalTime += dt;
         sceneTime += dt;
         transitionAlpha = Math.min(1, transitionAlpha + dt * 1.45);
+        teddyHop = Math.max(0, teddyHop - dt * 1.6);
+        fireStoke = Math.max(0, fireStoke - dt * 0.55);
+        trainBoost = Math.max(0, trainBoost - dt * 0.45);
+        horseRockBoost = Math.max(0, horseRockBoost - dt * 0.55);
+        drumBounce = Math.max(0, drumBounce - dt * 1.8);
+        topSpinBoost = Math.max(0, topSpinBoost - dt * 0.45);
 
         pointer.x += (pointer.targetX - pointer.x) * dt * 3;
         pointer.y += (pointer.targetY - pointer.y) * dt * 3;
@@ -2560,6 +3026,14 @@
         const moonX = W * 0.5 + pointer.x * 8;
         const moonY = H * 0.36 + pointer.y * 6;
         const moonR = Math.min(W, H) * 0.135;
+
+        // Smooth 3D cinematic zoom-in transition on each scene
+        const transEase = easeOutCubic(transitionAlpha);
+        const camZoom = 1 + (1 - transEase) * 0.055;
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-W * 0.5, -H * 0.5);
 
         if (scene === 1) {
           drawNightSky(0);
@@ -2695,11 +3169,15 @@
               drawFiveFlowerBouquet(bx, by, bouquetProgress, curScale);
               updateAndDrawBouquetPollen(dt, bx, by, curScale, bouquetProgress);
 
+              if (bouquetProgress >= 0.70 && ui.snapshotBtn && ui.snapshotBtn.classList.contains('ui-hidden')) {
+                updateUIForScene(5);
+              }
               if (bouquetProgress >= 0.88 && ui.scene5BouquetNext.classList.contains('ui-hidden')) {
                 updateUIForScene(5);
               }
             }
           }
+          updateAndDrawFloatingHearts(dt);
           updateAndDrawParticles(dt);
         } else if (scene === 6) {
           drawNightSky(0);
@@ -2748,6 +3226,16 @@
           if (sceneTime > 0.7 && ui.scene6.classList.contains('ui-hidden')) {
             updateUIForScene(6);
           }
+        }
+
+        ctx.restore(); // End 3D cinematic zoom transform
+
+        // Soft dreamy radial veil during scene transition
+        if (transitionAlpha < 0.99) {
+          ctx.save();
+          ctx.fillStyle = `rgba(5, 10, 26, ${(1 - transEase) * 0.42})`;
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
         }
 
         bouquetImpulse = Math.max(0, bouquetImpulse - dt * 0.14);
@@ -3015,6 +3503,65 @@
         ctx.restore();
       }
 
+      function spawnFloatingHeart(x, y) {
+        for (let i = 0; i < 6; i++) {
+          floatingHearts.push({
+            x: x + (Math.random() - 0.5) * 26,
+            y: y - 10 + (Math.random() - 0.5) * 14,
+            vx: (Math.random() - 0.5) * 26,
+            vy: -36 - Math.random() * 28,
+            size: 6 + Math.random() * 5,
+            life: 1,
+            color: i % 2 === 0 ? '#ff7eb3' : '#fde047'
+          });
+        }
+      }
+
+      function updateAndDrawFloatingHearts(dt) {
+        if (floatingHearts.length === 0) return;
+        ctx.save();
+        for (let i = floatingHearts.length - 1; i >= 0; i--) {
+          const h = floatingHearts[i];
+          h.x += h.vx * dt;
+          h.y += h.vy * dt;
+          h.life -= dt * 0.72;
+          if (h.life <= 0) {
+            floatingHearts.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.max(0, h.life);
+          ctx.fillStyle = h.color;
+          ctx.font = `${Math.round(h.size * 1.8)}px sans-serif`;
+          ctx.fillText(h.color === '#fde047' ? '★' : '♥', h.x, h.y);
+        }
+        ctx.restore();
+      }
+
+      // Swipe-to-Launch Shooting Stars in sky scenes
+      canvas.addEventListener('pointerdown', (e) => {
+        swipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        if (!swipeStart) return;
+        const dx = e.clientX - swipeStart.x;
+        const dy = e.clientY - swipeStart.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 48 && scene !== 5) {
+          const spd = 480 + Math.min(350, dist * 1.8);
+          shootingStars.push({
+            x: swipeStart.x,
+            y: swipeStart.y,
+            vx: (dx / dist) * spd,
+            vy: (dy / dist) * spd,
+            len: 120,
+            life: 1,
+            decay: 0.75
+          });
+          AudioEngine.playCrystalChime();
+        }
+        swipeStart = null;
+      });
+
       canvas.addEventListener('click', (e) => {
         if (scene === 5 && giftLanded && !giftOpened) {
           if (Math.hypot(e.clientX - giftHitbox.x, e.clientY - (giftHitbox.y - 30)) < giftHitbox.r * 1.25) {
@@ -3023,6 +3570,49 @@
           }
         }
         if (scene === 5 && !bouquetRevealed) {
+          // Click Teddy Bear
+          if (giftOpened && Math.hypot(e.clientX - teddyHitbox.x, e.clientY - teddyHitbox.y) < teddyHitbox.r) {
+            teddyHop = 1.0;
+            spawnFloatingHeart(teddyHitbox.x, teddyHitbox.y - 25);
+            AudioEngine.playCrystalChime();
+            return;
+          }
+          // Click Toy Train
+          if (Math.hypot(e.clientX - trainHitbox.x, e.clientY - trainHitbox.y) < trainHitbox.r) {
+            trainBoost = 1.0;
+            AudioEngine.playTrainWhistle();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+          // Click Fireplace
+          if (Math.abs(e.clientX - fireplaceHitbox.x) < fireplaceHitbox.w * 0.45 &&
+              Math.abs(e.clientY - fireplaceHitbox.y) < fireplaceHitbox.h * 0.5) {
+            fireStoke = 1.0;
+            AudioEngine.playSparkleBurst();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+          // Click Toy Drum
+          if (Math.hypot(e.clientX - drumHitbox.x, e.clientY - drumHitbox.y) < drumHitbox.r) {
+            drumBounce = 1.0;
+            AudioEngine.playDrumTap();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+          // Click Rocking Horse
+          if (Math.hypot(e.clientX - rockingHorseHitbox.x, e.clientY - rockingHorseHitbox.y) < rockingHorseHitbox.r) {
+            horseRockBoost = 1.0;
+            AudioEngine.playCrystalChime();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+          // Click Spinning Top
+          if (Math.hypot(e.clientX - topHitbox.x, e.clientY - topHitbox.y) < topHitbox.r) {
+            topSpinBoost = 1.0;
+            AudioEngine.playCrystalChime();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
           // Click indoor Christmas tree to toggle cascading lights
           if (Math.abs(e.clientX - treeHitbox.x) < treeHitbox.w * 0.55 &&
               e.clientY <= treeHitbox.y && e.clientY >= treeHitbox.y - treeHitbox.h) {
@@ -3056,6 +3646,16 @@
           }
         }
       });
+      if (ui.snapshotBtn) {
+        ui.snapshotBtn.addEventListener('click', () => {
+          try {
+            const link = document.createElement('a');
+            link.download = 'merry-christmas-postcard.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+          } catch (_) {}
+        });
+      }
       document.getElementById('viewBouquetBtn').addEventListener('click', revealBouquet);
       document.getElementById('lookWindowBtn').addEventListener('click', () => goToScene(6));
       document.getElementById('replayBtn').addEventListener('click', () => goToScene(1));
