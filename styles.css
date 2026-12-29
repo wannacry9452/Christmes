@@ -157,3 +157,31 @@
       background: rgba(160, 120, 75, 0.35);
       border-radius: 99px;
     }
+
+    @keyframes waxGlow {
+      0%, 100% {
+        box-shadow: 0 4px 12px rgba(130, 20, 30, 0.45), inset 0 1px 2px rgba(255, 220, 190, 0.55);
+      }
+      50% {
+        box-shadow: 0 4px 18px rgba(185, 35, 45, 0.65), 0 0 14px rgba(255, 210, 140, 0.45), inset 0 1px 2px rgba(255, 230, 200, 0.7);
+      }
+    }
+
+    .wax-seal {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #dc2626, #991b1b 65%, #5c0f14);
+      border: 1.5px solid rgba(253, 224, 155, 0.72);
+      color: #fef3c7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transform: rotate(-10deg);
+      animation: waxGlow 3.2s ease-in-out infinite;
+      pointer-events: none;
+    }

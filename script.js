@@ -343,6 +343,52 @@
             clearTimeout(this.melodyTimer);
             this.melodyTimer = null;
           }
+          this.stopFireplaceCrackle();
+        },
+        playCrystalChime() {
+          if (!this.enabled || !this.ctx) return;
+          [1318.5, 1760, 2093].forEach((freq, i) => {
+            setTimeout(() => this.playChime(freq, 0.055, 1.3), i * 55);
+          });
+        },
+        crackleTimer: null,
+        startFireplaceCrackle() {
+          if (this.crackleTimer || !this.enabled || !this.ctx) return;
+          const scheduleSnap = () => {
+            if (!this.enabled || scene !== 5) {
+              this.crackleTimer = null;
+              return;
+            }
+            if (this.ctx) {
+              const now = this.ctx.currentTime;
+              const bufSize = Math.floor(this.ctx.sampleRate * 0.035);
+              const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < bufSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.22));
+              }
+              const src = this.ctx.createBufferSource();
+              src.buffer = buf;
+              const filter = this.ctx.createBiquadFilter();
+              filter.type = 'bandpass';
+              filter.frequency.value = 1100 + Math.random() * 1900;
+              filter.Q.value = 1.4;
+              const gain = this.ctx.createGain();
+              gain.gain.setValueAtTime(0.018 + Math.random() * 0.025, now);
+              src.connect(filter);
+              filter.connect(gain);
+              gain.connect(this.ctx.destination);
+              src.start(now);
+            }
+            this.crackleTimer = setTimeout(scheduleSnap, 140 + Math.random() * 380);
+          };
+          scheduleSnap();
+        },
+        stopFireplaceCrackle() {
+          if (this.crackleTimer) {
+            clearTimeout(this.crackleTimer);
+            this.crackleTimer = null;
+          }
         }
       };
 
@@ -363,6 +409,14 @@
       let lastTimestamp = performance.now();
 
       let giftHitbox = { x: 0, y: 0, r: 95 };
+      let treeHitbox = { x: 0, y: 0, w: 0, h: 0 };
+      let leftGlobeHitbox = { x: 0, y: 0, r: 0 };
+      let rightGlobeHitbox = { x: 0, y: 0, r: 0 };
+      let leftGlobeShake = 0;
+      let rightGlobeShake = 0;
+      let treeCascadeMode = false;
+      let skyLanterns = [];
+      let lanternTapCount = 0;
       let giftLanded = false;
       let giftOpened = false;
       let giftPopProgress = 0;
@@ -421,12 +475,17 @@
           bouquetProgress = 0;
           bouquetDimAlpha = 0;
           bouquetPollen = [];
+          leftGlobeShake = 0;
+          rightGlobeShake = 0;
+          treeCascadeMode = false;
+          skyLanterns = [];
           santaShoutPlayed = false;
           finaleFireworksPlayed = false;
           stardust = [];
           burstParticles = [];
           fireworkParticles = [];
           shootingStars = [];
+          AudioEngine.stopFireplaceCrackle();
           resetClouds();
         }
         if (next === 2) AudioEngine.playSwoosh();
@@ -438,8 +497,14 @@
           bouquetProgress = 0;
           bouquetDimAlpha = 0;
           bouquetPollen = [];
+          leftGlobeShake = 0;
+          rightGlobeShake = 0;
+          if (AudioEngine.enabled) AudioEngine.startFireplaceCrackle();
         }
         if (next === 6) {
+          AudioEngine.stopFireplaceCrackle();
+          skyLanterns = [];
+          lanternTapCount = 0;
           santaShoutPlayed = false;
           finaleFireworksPlayed = false;
           AudioEngine.playSwoosh();
@@ -1031,19 +1096,21 @@
         snowGlobeRight = buildGlobe('snowman');
       }
 
-      function drawSingleSnowGlobe(globe, cx, cy, scale, progress) {
+      function drawSingleSnowGlobe(globe, cx, cy, scale, progress, shake = 0) {
         if (!globe || progress <= 0.01) return;
         const formE = easeOutCubic(Math.min(1, progress / 0.88));
         const fadeIn = Math.min(1, progress * 1.45);
         const breath = 1 + Math.sin(globalTime * 1.4) * 0.012;
+        const shakeRot = shake > 0 ? Math.sin(globalTime * 34) * shake * 0.16 : 0;
 
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(scale * breath, scale * breath);
+        if (shakeRot !== 0) ctx.rotate(shakeRot);
 
         // Soft icy-gold halo behind globe
         const halo = ctx.createRadialGradient(0, 0, 10, 0, 0, 92);
-        halo.addColorStop(0, `rgba(180, 230, 255, ${0.18 * fadeIn})`);
+        halo.addColorStop(0, `rgba(180, 230, 255, ${(0.18 + shake * 0.16) * fadeIn})`);
         halo.addColorStop(0.6, `rgba(255, 224, 166, ${0.07 * fadeIn})`);
         halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = halo;
@@ -1062,12 +1129,14 @@
           ctx.fillRect(px - p.s * 0.5, py - p.s * 0.5, p.s, p.s);
         }
 
-        // Gentle swirling internal snowflakes once formed
+        // Gentle swirling internal snowflakes once formed (boosted when shaken)
         if (formE > 0.5) {
           const sAlpha = (formE - 0.5) * 2 * fadeIn;
+          const swirlMult = 1 + shake * 6.5;
+          const swirlAmp = 5 + shake * 18;
           globe.snow.forEach((sn) => {
-            const sx = sn.x + Math.sin(globalTime * sn.speed + sn.phase) * 5;
-            const sy = sn.y + Math.cos(globalTime * sn.speed * 0.8 + sn.phase) * 4;
+            const sx = sn.x + Math.sin(globalTime * sn.speed * swirlMult + sn.phase) * swirlAmp;
+            const sy = sn.y + Math.cos(globalTime * sn.speed * 0.8 * swirlMult + sn.phase) * (swirlAmp * 0.8);
             if (sx * sx + sy * sy < 58 * 58 && sy < 38) {
               ctx.globalAlpha = 0.85 * sAlpha;
               ctx.fillStyle = '#ffffff';
@@ -1085,13 +1154,16 @@
         const parX = pointer.x * 9;
         const parY = pointer.y * 7;
 
-        const leftX = isDesktop ? W * 0.20 : W * 0.17;
-        const rightX = isDesktop ? W * 0.80 : W * 0.83;
-        const globeY = isDesktop ? H * 0.56 : H * 0.72;
+        const leftX = (isDesktop ? W * 0.20 : W * 0.17) + parX;
+        const rightX = (isDesktop ? W * 0.80 : W * 0.83) + parX;
+        const globeY = (isDesktop ? H * 0.56 : H * 0.72) + parY;
         const gScale = (isDesktop ? Math.min(1.12, Math.max(0.68, W / 1050)) : Math.min(0.68, W / 560)) * Math.min(1.05, curScale + 0.15);
 
-        drawSingleSnowGlobe(snowGlobeLeft, leftX + parX, globeY + parY, gScale, progress);
-        drawSingleSnowGlobe(snowGlobeRight, rightX + parX, globeY + parY, gScale, progress);
+        leftGlobeHitbox = { x: leftX, y: globeY, r: 78 * gScale };
+        rightGlobeHitbox = { x: rightX, y: globeY, r: 78 * gScale };
+
+        drawSingleSnowGlobe(snowGlobeLeft, leftX, globeY, gScale, progress, leftGlobeShake);
+        drawSingleSnowGlobe(snowGlobeRight, rightX, globeY, gScale, progress, rightGlobeShake);
       }
 
       // =========================================================================
@@ -1618,12 +1690,14 @@
           const ratio = (j + 1) / 10;
           const ly = y - 12 - ratio * (h * 0.72);
           const lx = x + Math.sin(j * 2.4) * (1 - ratio * 0.72) * w * 0.42;
-          const pulse = 0.65 + 0.35 * Math.sin(globalTime * 3.5 + j);
+          const wave = treeCascadeMode
+            ? Math.max(0.15, Math.sin(globalTime * 7.5 - j * 0.75))
+            : (0.65 + 0.35 * Math.sin(globalTime * 3.5 + j));
           ctx.fillStyle = colors[j % colors.length];
           ctx.shadowColor = colors[j % colors.length];
-          ctx.shadowBlur = 8 * pulse;
+          ctx.shadowBlur = (treeCascadeMode ? 15 : 8) * wave;
           ctx.beginPath();
-          ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
+          ctx.arc(lx, ly, treeCascadeMode ? (2.0 + wave * 1.4) : 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.shadowColor = '#ffe082';
@@ -1851,7 +1925,10 @@
 
         // Indoor Christmas Tree
         const treeX = (giftOpened && W >= 768) ? W * 0.12 : W * 0.24;
-        drawDecoratedTree(treeX, floorY + 18, Math.min(H * 0.44, 285), Math.min(W * 0.19, 160));
+        const treeH = Math.min(H * 0.44, 285);
+        const treeW = Math.min(W * 0.19, 160);
+        treeHitbox = { x: treeX, y: floorY + 18, w: treeW, h: treeH };
+        drawDecoratedTree(treeX, floorY + 18, treeH, treeW);
 
         // Fireplace & Stockings
         const fpW = Math.min(W * 0.30, 260);
@@ -2524,6 +2601,9 @@
               const by = startY + (targetY - startY) * moveE - Math.sin(moveE * Math.PI) * 32;
               const curScale = 0.48 + (heroScale - 0.48) * moveE;
 
+              leftGlobeShake = Math.max(0, leftGlobeShake - dt * 1.15);
+              rightGlobeShake = Math.max(0, rightGlobeShake - dt * 1.15);
+
               drawPointCloudSnowGlobes(bouquetProgress, curScale);
               drawFiveFlowerBouquet(bx, by, bouquetProgress, curScale);
               updateAndDrawBouquetPollen(dt, bx, by, curScale, bouquetProgress);
@@ -2540,6 +2620,7 @@
           updateAndDrawShootingStars(dt, true);
           // Moon strictly upper-left so it never overlaps the right-aligned greeting text
           drawMoon(W * 0.19, H * 0.25, moonR * 0.74, 1.0);
+          updateAndDrawSkyLanterns(dt);
           drawSnow(dt, 0.95);
 
           // Santa flies right-to-left toward the moon and exits off the left edge
@@ -2782,10 +2863,109 @@
         goToScene(2);
       });
       document.getElementById('giftPromptBtn').addEventListener('click', openGift);
+      function spawnSkyLantern(x, y) {
+        if (skyLanterns.length > 18) skyLanterns.shift();
+        skyLanterns.push({
+          x, y,
+          vy: -28 - Math.random() * 18,
+          vx: (Math.random() - 0.5) * 14,
+          scale: 0.75 + Math.random() * 0.45,
+          phase: Math.random() * 6.28,
+          life: 1
+        });
+      }
+
+      function updateAndDrawSkyLanterns(dt) {
+        if (skyLanterns.length === 0) return;
+        ctx.save();
+        for (let i = skyLanterns.length - 1; i >= 0; i--) {
+          const l = skyLanterns[i];
+          l.x += (l.vx + Math.sin(globalTime * 1.6 + l.phase) * 9) * dt;
+          l.y += l.vy * dt;
+          l.scale = Math.max(0.25, l.scale - dt * 0.032);
+          if (l.y < -40) {
+            skyLanterns.splice(i, 1);
+            continue;
+          }
+          const alpha = Math.min(1, l.y / (H * 0.18));
+          const flick = 0.88 + Math.sin(globalTime * 12 + l.phase) * 0.12;
+          ctx.save();
+          ctx.translate(l.x, l.y);
+          ctx.scale(l.scale, l.scale);
+          ctx.globalAlpha = alpha;
+
+          const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 34 * flick);
+          halo.addColorStop(0, 'rgba(255, 220, 130, 0.55)');
+          halo.addColorStop(0.5, 'rgba(255, 145, 55, 0.18)');
+          halo.addColorStop(1, 'rgba(255, 120, 30, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, 34 * flick, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Lantern paper body
+          const bodyGrad = ctx.createLinearGradient(0, -14, 0, 10);
+          bodyGrad.addColorStop(0, '#ff8a3d');
+          bodyGrad.addColorStop(0.65, '#ffbe55');
+          bodyGrad.addColorStop(1, '#fff3b0');
+          ctx.fillStyle = bodyGrad;
+          ctx.beginPath();
+          ctx.moveTo(-9, -12);
+          ctx.quadraticCurveTo(0, -16, 9, -12);
+          ctx.lineTo(6.5, 10);
+          ctx.lineTo(-6.5, 10);
+          ctx.closePath();
+          ctx.fill();
+
+          // Inner flame dot
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath();
+          ctx.arc(0, 7, 2.2 * flick, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
       canvas.addEventListener('click', (e) => {
         if (scene === 5 && giftLanded && !giftOpened) {
           if (Math.hypot(e.clientX - giftHitbox.x, e.clientY - (giftHitbox.y - 30)) < giftHitbox.r * 1.25) {
             openGift();
+            return;
+          }
+        }
+        if (scene === 5 && !bouquetRevealed) {
+          // Click indoor Christmas tree to toggle cascading lights
+          if (Math.abs(e.clientX - treeHitbox.x) < treeHitbox.w * 0.55 &&
+              e.clientY <= treeHitbox.y && e.clientY >= treeHitbox.y - treeHitbox.h) {
+            treeCascadeMode = !treeCascadeMode;
+            AudioEngine.playCrystalChime();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+        }
+        if (scene === 5 && bouquetRevealed && bouquetProgress > 0.35) {
+          if (Math.hypot(e.clientX - leftGlobeHitbox.x, e.clientY - leftGlobeHitbox.y) < leftGlobeHitbox.r) {
+            leftGlobeShake = 1.0;
+            AudioEngine.playCrystalChime();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+          if (Math.hypot(e.clientX - rightGlobeHitbox.x, e.clientY - rightGlobeHitbox.y) < rightGlobeHitbox.r) {
+            rightGlobeShake = 1.0;
+            AudioEngine.playCrystalChime();
+            spawnPointerSparkle(e.clientX, e.clientY, true);
+            return;
+          }
+        }
+        if (scene === 6) {
+          lanternTapCount++;
+          spawnSkyLantern(e.clientX, e.clientY);
+          AudioEngine.playCrystalChime();
+          if (e.clientY < H * 0.45 || lanternTapCount % 3 === 0) {
+            spawnFireworkBurst(e.clientX, Math.min(H * 0.55, e.clientY));
+            AudioEngine.playFirework();
           }
         }
       });
