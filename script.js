@@ -1480,32 +1480,34 @@
           ctx.restore();
         }
 
-        // 4. Stage 2: Ornaments/Baubles popping in across the branches
+        // 4. Stage 2: Ornaments/Baubles popping in across the branches (fast glow without shadowBlur)
         if (ornamentProgress > 0.01) {
-          scene6Tree.ornaments.forEach((orb) => {
+          for (let i = 0; i < scene6Tree.ornaments.length; i++) {
+            const orb = scene6Tree.ornaments[i];
             const localP = Math.max(0, Math.min(1, (ornamentProgress - orb.popDelay * 0.75) / 0.25));
-            if (localP <= 0.01) return;
+            if (localP <= 0.01) continue;
             const pop = easeOutCubic(localP);
             const p = project(orb.hNorm, orb.ang, orb.rNorm);
             const tw = 0.75 + 0.25 * Math.sin(globalTime * 4.2 + orb.tw);
             const r = orb.size * p.persp * pop;
+            const baseA = p.depthBright * tw * pop;
 
-            ctx.save();
-            ctx.globalAlpha = p.depthBright * tw * pop;
             ctx.fillStyle = orb.c;
-            ctx.shadowColor = orb.c;
-            ctx.shadowBlur = 10 * p.depthBright;
+            ctx.globalAlpha = baseA * 0.24;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = baseA;
             ctx.beginPath();
             ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
-            // Specular highlight dot
-            ctx.shadowBlur = 0;
+
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
             ctx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.32, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
-          });
+          }
         }
 
         // 5. Stage 3: Glowing 5-Pointed Golden Star at the Apex
@@ -1658,8 +1660,9 @@
       }
 
       function spawnFireworkBurst(x, y, paletteOverride) {
+        if (fireworkParticles.length > 280) return;
         const pal = paletteOverride || FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
-        const sizeScale = Math.max(0.72, Math.min(1.38, Math.min(W, H) / 680));
+        const sizeScale = Math.max(0.75, Math.min(1.42, Math.min(W, H) / 660));
 
         // Bright expanding core flash
         fireworkFlashes.push({
@@ -1670,11 +1673,11 @@
           life: 1
         });
 
-        // 1) Huge outer chrysanthemum / peony shell (125 particles)
-        const outerCount = 125;
+        // 1) Huge outer chrysanthemum / peony shell (56 particles, zero shadowBlur for 60fps)
+        const outerCount = 56;
         for (let i = 0; i < outerCount; i++) {
-          const angle = (i / outerCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.06;
-          const speed = (145 + Math.random() * 145) * sizeScale;
+          const angle = (i / outerCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.07;
+          const speed = (150 + Math.random() * 145) * sizeScale;
           fireworkParticles.push({
             x, y,
             tail: [{ x, y }],
@@ -1682,17 +1685,17 @@
             vy: Math.sin(angle) * speed,
             color: (i % 5 === 0) ? pal.glitter : pal.outer,
             life: 1,
-            decay: 0.34 + Math.random() * 0.24,
-            width: 2.4 + Math.random() * 1.1,
+            decay: 0.38 + Math.random() * 0.24,
+            width: 2.5 + Math.random() * 1.0,
             twinkle: false
           });
         }
 
-        // 2) Contrasting inner pistil ring (48 particles)
-        const innerCount = 48;
+        // 2) Contrasting inner pistil ring (20 particles)
+        const innerCount = 20;
         for (let i = 0; i < innerCount; i++) {
           const angle = (i / innerCount) * Math.PI * 2 + Math.random() * 0.08;
-          const speed = (65 + Math.random() * 62) * sizeScale;
+          const speed = (68 + Math.random() * 58) * sizeScale;
           fireworkParticles.push({
             x, y,
             tail: [{ x, y }],
@@ -1700,16 +1703,16 @@
             vy: Math.sin(angle) * speed,
             color: pal.inner,
             life: 1,
-            decay: 0.42 + Math.random() * 0.22,
-            width: 2.1,
+            decay: 0.45 + Math.random() * 0.2,
+            width: 2.2,
             twinkle: false
           });
         }
 
-        // 3) Lingering strobe glitter sparks (36 particles)
-        for (let i = 0; i < 36; i++) {
+        // 3) Lingering strobe glitter sparks (14 particles)
+        for (let i = 0; i < 14; i++) {
           const angle = Math.random() * Math.PI * 2;
-          const speed = (45 + Math.random() * 185) * sizeScale;
+          const speed = (50 + Math.random() * 180) * sizeScale;
           fireworkParticles.push({
             x, y,
             tail: [{ x, y }],
@@ -1717,8 +1720,8 @@
             vy: Math.sin(angle) * speed,
             color: pal.glitter,
             life: 1,
-            decay: 0.26 + Math.random() * 0.18,
-            width: 1.8,
+            decay: 0.30 + Math.random() * 0.18,
+            width: 1.9,
             twinkle: true,
             phase: Math.random() * 6.28
           });
@@ -1726,24 +1729,25 @@
       }
 
       function updateAndDrawFireworks(dt) {
+        if (fireworkRockets.length === 0 && fireworkFlashes.length === 0 && fireworkParticles.length === 0) return;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowBlur = 0;
 
         // Update & draw rising rockets
         for (let i = fireworkRockets.length - 1; i >= 0; i--) {
           const r = fireworkRockets[i];
           r.tail.push({ x: r.x, y: r.y });
-          if (r.tail.length > 7) r.tail.shift();
+          if (r.tail.length > 5) r.tail.shift();
 
           r.x += r.vx * dt;
           r.y += r.vy * dt;
           r.vy += r.g * dt;
 
-          // Rocket trail glow
           if (r.tail.length > 1) {
             ctx.strokeStyle = '#ffd166';
             ctx.lineWidth = 2.4;
-            ctx.globalAlpha = 0.85;
+            ctx.globalAlpha = 0.82;
             ctx.beginPath();
             r.tail.forEach((pt, idx) => {
               if (idx === 0) ctx.moveTo(pt.x, pt.y);
@@ -1753,15 +1757,9 @@
             ctx.stroke();
           }
 
-          // Bright rocket head spark
           ctx.globalAlpha = 1;
           ctx.fillStyle = '#fffbeb';
-          ctx.shadowColor = r.palette.outer;
-          ctx.shadowBlur = 12;
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowBlur = 0;
+          ctx.fillRect(r.x - 2, r.y - 2, 4, 4);
 
           if (r.y <= r.targetY || r.vy >= -20) {
             spawnFireworkBurst(r.x, r.y, r.palette);
@@ -1773,15 +1771,15 @@
         // Update & draw core flashes
         for (let i = fireworkFlashes.length - 1; i >= 0; i--) {
           const f = fireworkFlashes[i];
-          f.life -= dt * 2.6;
+          f.life -= dt * 2.8;
           if (f.life <= 0) {
             fireworkFlashes.splice(i, 1);
             continue;
           }
           const curR = f.r + (f.maxR - f.r) * (1 - f.life);
           const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, curR);
-          g.addColorStop(0, `rgba(255, 250, 235, ${0.65 * f.life})`);
-          g.addColorStop(0.45, `rgba(255, 215, 140, ${0.22 * f.life})`);
+          g.addColorStop(0, `rgba(255, 250, 235, ${0.62 * f.life})`);
+          g.addColorStop(0.45, `rgba(255, 215, 140, ${0.20 * f.life})`);
           g.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.globalAlpha = 1;
           ctx.fillStyle = g;
@@ -1790,12 +1788,12 @@
           ctx.fill();
         }
 
-        // Update & draw curved multi-segment burst sparks
+        // Update & draw curved multi-segment burst sparks (no shadowBlur for smooth FPS)
         const drag = Math.pow(0.962, dt * 60);
         for (let i = fireworkParticles.length - 1; i >= 0; i--) {
           const p = fireworkParticles[i];
           p.tail.push({ x: p.x, y: p.y });
-          if (p.tail.length > 5) p.tail.shift();
+          if (p.tail.length > 3) p.tail.shift();
 
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -1815,9 +1813,7 @@
 
           ctx.globalAlpha = alpha;
           ctx.strokeStyle = p.color;
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 11;
-          ctx.lineWidth = p.width * Math.max(0.35, p.life);
+          ctx.lineWidth = p.width * Math.max(0.4, p.life);
           ctx.beginPath();
           p.tail.forEach((pt, idx) => {
             if (idx === 0) ctx.moveTo(pt.x, pt.y);
@@ -1826,11 +1822,9 @@
           ctx.lineTo(p.x, p.y);
           ctx.stroke();
 
-          // Bright star tip
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(0.9, p.width * 0.55 * p.life), 0, Math.PI * 2);
-          ctx.fill();
+          const tip = Math.max(1.5, p.width * p.life);
+          ctx.fillRect(p.x - tip * 0.5, p.y - tip * 0.5, tip, tip);
         }
         ctx.restore();
       }
@@ -4066,13 +4060,13 @@
             AudioEngine.playSantaGreeting();
           }
 
-          // Continuous huge colorful rockets shooting up while Santa flies back to the moon
+          // Well-paced colorful rockets shooting up while Santa flies back to the moon
           if (sceneTime >= nextAutoFireworkTime) {
             const isFlight = p < 1;
-            nextAutoFireworkTime = sceneTime + (isFlight ? (0.75 + Math.random() * 0.55) : (2.1 + Math.random() * 1.1));
-            const startX = W * (0.28 + Math.random() * 0.52);
-            const targetX = W * (0.22 + Math.random() * 0.58);
-            const targetY = H * (0.14 + Math.random() * 0.30);
+            nextAutoFireworkTime = sceneTime + (isFlight ? (2.3 + Math.random() * 0.8) : (4.4 + Math.random() * 1.4));
+            const startX = W * (0.30 + Math.random() * 0.45);
+            const targetX = W * (0.26 + Math.random() * 0.50);
+            const targetY = H * (0.16 + Math.random() * 0.24);
             launchFireworkRocket(startX, targetX, targetY);
           }
 
@@ -4080,8 +4074,7 @@
             finaleFireworksPlayed = true;
             const burstX = Math.max(85, Math.min(W - 85, sx + 70 * sScale));
             const burstY = Math.max(H * 0.14, sy - 34);
-            launchFireworkRocket(burstX - 40, burstX, burstY);
-            launchFireworkRocket(burstX + W * 0.10, Math.min(W - 85, burstX + W * 0.18), Math.max(H * 0.12, burstY - H * 0.08));
+            launchFireworkRocket(burstX - 30, burstX, burstY);
           }
 
           updateAndDrawParticles(dt);
