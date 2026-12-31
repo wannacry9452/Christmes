@@ -187,8 +187,8 @@
     }
 
     @keyframes reminderFloat {
-      0%, 100% { opacity: 0.72; }
-      50% { opacity: 0.96; }
+      0%, 100% { opacity: 0.86; }
+      50% { opacity: 1; }
     }
 
     #clickReminder {
